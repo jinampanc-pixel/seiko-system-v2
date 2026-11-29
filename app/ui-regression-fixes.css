@@ -77,16 +77,6 @@
 .optionChips .iconRemove{opacity:.78}
 .optionChips .iconRemove:hover{opacity:1}
 
-/* Keep exactly one real + Specification label. */
-.specActions button[aria-label="Add specification"]{
-  font-size:11px!important;
-}
-.specActions button[aria-label="Add specification"]::before,
-.specActions button.specButtonClean::before{
-  content:none!important;
-  display:none!important;
-}
-
 /* One inline owner-managed control; never overlay the page or duplicate the visible field. */
 .ownerEditableNative{
   position:absolute!important;

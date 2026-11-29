@@ -22,6 +22,13 @@ test('handoff photos are media references and do not change quantity identity',(
  const withoutImages={...h,allocations:h.allocations.map(row=>({...row,images:[]}))};assert.doesNotMatch(document.productionHandoffContent(withoutImages),/<img|productionProductPhoto|placeholder|No Image/i,'no image creates no reserved space');
 });
 function handoff(rows,id='h1'){return {id,number:id,name:'Combined handoff',status:'Draft',purpose:'normal',reason:'',allocations:rows.map(allocation),lays:[],events:[],history:[],createdAt:'2026-10-07'};}
+test('handoff documents identify every client and order and retain all saved specification text without mutating released allocations',()=>{
+ const first=makeOrder('ORDER-A','Red');first.details.clientName='Primary School & Campus';first.products[0].specifications.push(...[['Collar','Red'],['Cuff','Red'],['Buttons','Red'],['Fabric','Cotton Pique']].map(([name,defaultValue],i)=>({id:'detail-'+i,name,defaultValue,role:'attribute',mode:'same_for_all',required:false,groupRules:[]})));
+ const second=makeOrder('ORDER-B','Navy');second.details.clientName='School <North>';
+ const h=handoff(domain.productionDemand([{order:first,version:1},{order:second,version:1}]));h.status='Released';const before=JSON.stringify(h),document=load('app/lib/production-document.ts'),html=document.productionHandoffContent(h);
+ for(const value of ['Primary School &amp; Campus','School &lt;North&gt;','Order ORDER-A','Order ORDER-B','Specifications','Collar: Red','Cuff: Red','Buttons: Red','Fabric: Cotton Pique','Total Collared T Shirt</th><td>8'])assert.ok(html.includes(value),value);
+ assert.equal((html.match(/class="productionSourceOrder"/g)||[]).length,2);assert.equal(JSON.stringify(h),before,'printing never changes the issued handoff or quantities');assert.doesNotMatch(html,/<img|placeholder/);
+});
 test('shared body measurements appear on every linked product in production',()=>{
  const order=makeOrder();order.products=['pant','dress','track'].map(id=>({...order.products[0],id,name:id}));order.measurements=[{id:'waist',name:'Waist',type:'number',shared:true,appliesTo:['pant','dress','track'],requiredMode:'Optional'}];order.records=[{recordId:'one',personId:'one',values:{'measurement:waist:shared':34}}];
  const demand=domain.productionDemand([{order,version:1}]);assert.equal(demand.length,3);assert.ok(demand.every(row=>row.variant.includes('Waist: 34')&&!row.unresolved));assert.equal(demand.reduce((n,row)=>n+row.quantity,0),6);

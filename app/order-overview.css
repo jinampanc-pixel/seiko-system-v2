@@ -108,3 +108,5 @@
 .app .orderDetailPage .personMoreOptions{margin:10px 0;font-size:13px}.personMoreOptions>summary{min-height:36px;cursor:pointer}.app .orderDetailPage .personMoreOptions>.entryDelete{margin:10px 0 0!important;color:#8b302b}.app .orderDetailPage .orderPeopleEntry>form>.phase2Actions{justify-content:flex-start;gap:8px}
 
 .app .orderDetailPage .orderPeopleEntry:has(>form){border-top:0!important;padding-top:0!important;margin-top:14px!important}
+
+.app .orderSetup .specActions{display:flex;flex-wrap:wrap;gap:8px!important}.app .orderSetup .specActions button{display:inline-flex;align-items:center;justify-content:center;min-height:36px!important;font-size:13px!important;line-height:1.3;white-space:normal;padding:7px 10px!important}

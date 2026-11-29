@@ -10,13 +10,6 @@ import { startDomEnhancement } from "./lib/dom-enhancement";
  * choices and must stay native selects: they are not renameable/removable master
  * data. Keeping them native also gives consistent keyboard, touch and mobile UX.
  */
-function cleanSpecificationButton() {
-  document.querySelectorAll<HTMLButtonElement>('.specActions button[aria-label="Add specification" i]').forEach(button => {
-    button.classList.add("specButtonClean");
-    if ((button.textContent || "").toLowerCase() !== "+ specification") button.textContent = "+ Specification";
-  });
-}
-
 function removeLegacyEditablePolicyControls() {
   document.querySelectorAll<HTMLElement>(".ownerManagedSelect").forEach(node => node.remove());
   document.querySelectorAll<HTMLSelectElement>(".ownerEditableNative").forEach(select => {
@@ -45,7 +38,6 @@ function setOwnerOnlyControls(owner: boolean) {
 
 function enhance(owner: boolean) {
   removeLegacyEditablePolicyControls();
-  cleanSpecificationButton();
   setOwnerOnlyControls(owner);
 }
 
