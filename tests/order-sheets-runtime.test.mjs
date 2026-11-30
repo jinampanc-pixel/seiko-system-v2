@@ -94,3 +94,5 @@ test('aggregate snapshot reads all live Sheet edits and additions without writin
  r.fail(true);await assert.rejects(()=>r.service.readOrderSheetSnapshot(r.db,r.order.orderId));assert.equal(JSON.stringify(r.saved()),canonical);
  }finally{r.sqlite.close();}
 });
+
+test('background sheet checks reuse a recent verified snapshot while explicit sync remains live',async()=>{const r=runtime();try{await r.connect();await r.post({operation:'create'});const calls=r.calls.length;const result=await r.post({operation:'check'});assert.equal(result.status,200);assert.equal(r.calls.length,calls,'recent background check avoids Google network calls');const live=await r.post({operation:'sync'});assert.equal(live.status,200);assert.ok(r.calls.length>calls);assert.ok(live.envelope?.order,'sync returns its accepted order without a second list request');}finally{r.sqlite.close();}});
