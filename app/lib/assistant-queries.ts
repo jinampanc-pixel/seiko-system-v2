@@ -22,6 +22,7 @@ export type OrderCandidate = { orderId: string; orderNo: string; client: string;
 export function findOrderCandidates(rows: OrderCandidate[], query: string) {
   const q = searchKey(query);
   if (q.length < 3 || q.length > 120) throw new Error("Supply a client name or order number of 3–120 characters.");
+  const words=query.split(/[\s.,/()-]+/u).map(searchKey).filter(w=>w.length>=3&&!/^(primary|school|institution|vidyalay|vidhyalay|prathmik|shala)$/i.test(w));
   const ranked = rows.map(row => {
     const name = searchKey(row.client), number = searchKey(row.orderNo);
     let score = name === q || number === q ? 1 : name.includes(q) || number.includes(q) ? 0.92 : 0;
@@ -30,6 +31,7 @@ export function findOrderCandidates(rows: OrderCandidate[], query: string) {
       score = Math.max(...choices.map(s => Math.abs(s.length - q.length) > Math.max(s.length, q.length) * 0.22 ? 0 : 1 - distance(s, q) / Math.max(s.length, q.length)));
       if (score < 0.78) score = 0;
     }
+    if(!score&&words.length){const parts=row.client.split(/[\s.,/()-]+/u).map(searchKey);if(words.every(word=>parts.some(part=>part===word||word.length>=5&&part.length>=5&&distance(part,word)/Math.max(part.length,word.length)<=0.2)))score=0.88;}
     return { ...row, score: Math.round(score * 1000) / 1000 };
   }).filter(r => r.score > 0).sort((a, b) => b.score - a.score || a.orderNo.localeCompare(b.orderNo));
   const uniqueBest = ranked.length === 1 || ranked.length > 1 && ranked[0].score === 1 && ranked[1].score < 1;
@@ -102,4 +104,29 @@ export function countAnswer(result: ReturnType<typeof countOrderPeople>, asOf: s
   const checked = Number.isNaN(Date.parse(asOf)) ? asOf : new Intl.DateTimeFormat("en-IN", {timeZone:"Asia/Kolkata",dateStyle:"medium",timeStyle:"short"}).format(new Date(asOf)) + " IST";
   if (!result.products.length) return `${result.client} (${result.orderNo})${scope ? " — " + scope : ""}: ${result.matchedPeople} people.` + (result.excludedCancelledPeople ? `\nExcluded ${result.excludedCancelledPeople} cancelled people.` : "") + `\nChecked the complete order at ${checked}.`;
   return `${result.client} (${result.orderNo})${scope ? " — " + scope : ""}:\n` + result.products.map(p => `${p.name}: ${p.people} people, ${p.pieces} pieces.`).join("\n") + (result.products.length > 1 ? `\n${result.products.length === 2 ? "Both garments" : "All selected garments"}: ${result.allSelectedProductsPeople} people; at least one: ${result.anySelectedProductsPeople}.` : "") + (result.unresolvedPeople ? `\n${result.unresolvedPeople} people have unresolved quantity rules and are excluded from garment counts; those counts are lower bounds.` : "") + (result.excludedCancelledPeople ? `\nExcluded ${result.excludedCancelledPeople} cancelled people.` : "") + `\nChecked the complete order at ${checked}. Counts are ordered quantities, not deliveries.`;
+}
+
+/** Only the user's requests establish a deferred-entry setup task. Assistant mistakes are not requirements. */
+export function setupResponseCorrection(message:string,history:{role:string;content:string}[],answer:string,checkedTools:string[]=[]):string|null{
+ const users=[...history.filter(item=>item.role==='user').map(item=>item.content),message];
+ const newOrder=users.findLastIndex(text=>/\b(?:create\b[\s\S]{0,90}\border|new order)\b/i.test(text));
+ const start=newOrder>=0?newOrder:users.findLastIndex(text=>/\b(?:prepare|set[ -]?up|make)\b[\s\S]{0,90}\border\b/i.test(text));
+ if(start<0||/^(?:how many|count|show|find|cancel|forget|stop|delete|what (?:is|are)|why)\b/i.test(message.trim()))return null;
+ const task=users.slice(start).join('\n'),deferred=/(?:\b(?:later|afterwards|at school|go to school)\b[\s\S]{0,180}(?:student|person|people|measurement|entr)|(?:student|person|people|measurement|entr)[\s\S]{0,180}\b(?:later|at school|go to school)\b|(?:empty|no) (?:person|student|people) (?:records|workspace)|setup only)/i.test(task);
+ if(deferred&&/(?:I (?:still )?(?:need|require)|please (?:provide|send|share)|(?:cannot|can't|unable to)[\s\S]{0,100}(?:create|prepare))[\s\S]{0,160}(?:list of students|student (?:details|list|names)|names,? classes|person (?:details|records))|(?:student list|student details|student names)[\s\S]{0,60}(?:required|needed|prerequisite)/i.test(answer))return 'The user requested ORDER SETUP with student/person entries deferred. Do not require student names, genders, classes, counts or measurement VALUES. Define the requested person fields and measurement headings and prepare create_order with an EMPTY workspace. Use only genuinely required missing setup information for clarification.';
+ if(/(?:need|provide|share|send|what|confirm)[\s\S]{0,90}(?:client details|contact (?:details|person|number)|phone|address)/i.test(answer)&&!checkedTools.some(tool=>['client_details','order_setup'].includes(tool)))return 'Before asking the user for client contact details, call client_details with the client name. Reuse only consistent authoritative saved client details in the reviewed new-order proposal. Conflicting clients/contacts require a choice. Do not invent details or copy old students, products or prices.';
+ return null;
+}
+
+export function clientDetailsFromOrders(rows:(OrderCandidate&{details:Partial<SeikoOrder['details']>})[],query:string){
+ const lookup=findOrderCandidates(rows,query),matched=rows.find(row=>row.orderId===lookup.matchedOrderId);
+ const candidates=matched?(searchKey(query)===searchKey(matched.orderNo)?[matched]:rows.filter(row=>searchKey(row.client)===searchKey(matched.client))):rows.filter(row=>lookup.candidates.some(candidate=>candidate.orderId===row.orderId));
+ if(!matched&&lookup.totalCandidates>lookup.candidates.length)return {ok:true,requiresSelection:true,lookup,message:'More matching orders exist. Refine the client name before reusing contacts.'};
+ const names=[...new Set(candidates.map(row=>searchKey(row.client)))];
+ if(names.length!==1)return {ok:true,requiresSelection:names.length>1,lookup,clientDetails:null,message:names.length?'Choose the client before reusing contact details.':'No matching saved client details found.'};
+ const keys=['contactPerson','contactNumber','shipTo','billTo','clientType'] as const;
+ const values=Object.fromEntries(keys.map(key=>[key,[...new Set(candidates.map(row=>String(row.details[key]||'').trim()).filter(Boolean))]])) as Record<typeof keys[number],string[]>;
+ const conflicts=keys.filter(key=>values[key].length>1),sourceOrders=candidates.slice(0,20).map(row=>({orderId:row.orderId,orderNo:row.orderNo}));
+ if(conflicts.length)return {ok:true,requiresSelection:true,client: candidates[0].client,conflicts,sourceOrders,sourceOrderCount:candidates.length,variants:candidates.slice(0,8).map(row=>({orderId:row.orderId,orderNo:row.orderNo,details:Object.fromEntries(keys.map(key=>[key,row.details[key]||'']))})),message:'Saved contact details conflict. Ask which source to use; do not choose a phone or address automatically.'};
+ return {ok:true,requiresSelection:false,clientDetails:{clientName:candidates[0].client,...Object.fromEntries(keys.map(key=>[key,values[key][0]||'']))},sourceOrders,sourceOrderCount:candidates.length,note:'Client metadata only. Student records, garment assignments and pricing have not been copied. Review these details in the new-order proposal.'};
 }

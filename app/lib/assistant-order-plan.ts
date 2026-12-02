@@ -30,7 +30,8 @@ export function compileAssistantOrderPlan(value: unknown): SeikoOrder {
     const row: Data = typeof input === "string" ? { name: input } : obj(input);
     const type = String(row.type || "text") as MeasurementPolicy["type"], requiredMode = String(row.required || "Optional") as MeasurementPolicy["requiredMode"];
     if (!["text", "number"].includes(type) || !["Optional", "When present", "Always"].includes(requiredMode)) throw new Error("Choose a valid measurement entry type and requirement.");
-    return { id: crypto.randomUUID(), name: text(row.name), type, requiredMode, appliesTo: productIds, ...(shared ? { shared: true } : {}) };
+    if(row.entryPlacement!==undefined&&!["main","more_options"].includes(String(row.entryPlacement)))throw new Error("Choose Main Measurements or More Options for this measurement.");
+    return { id: crypto.randomUUID(), name: text(row.name), type, requiredMode, ...(row.entryPlacement?{entryPlacement:row.entryPlacement as "main"|"more_options"}:{}), appliesTo: productIds, ...(shared ? { shared: true } : {}) };
   };
   const products: ProductPolicy[] = productInputs.map(input => {
     const id = productMap.get(key(text(input.key || input.name)))!;

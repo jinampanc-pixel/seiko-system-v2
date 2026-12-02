@@ -2,7 +2,7 @@ import { env } from "cloudflare:workers";
 import { authenticateActor, authorizeBusiness } from "../../../lib/server-erp-auth";
 import { permissionsForRole } from "../../../lib/access-control";
 import { assistantInstructions } from "../../../lib/assistant-prompt";
-import { countRequestScope } from "../../../lib/assistant-queries";
+import { countRequestScope, setupResponseCorrection } from "../../../lib/assistant-queries";
 import { ASSISTANT_CALL_RESERVATION, ASSISTANT_DAILY_BUDGET, ASSISTANT_MAX_INPUT_BYTES, ASSISTANT_MAX_OUTPUT_TOKENS, ASSISTANT_MODEL, parseAssistantStep } from "../../../lib/assistant-domain";
 import { executeAssistantAction, prepareAssistantAction, readAssistantTool, type PreparedAction } from "../../../lib/server-assistant-tools";
 
@@ -102,6 +102,8 @@ export async function POST(request: Request) {
       }
       if (step.kind === "answer") {
         const answer = String(step.message || "").trim().slice(0, 16000);
+        const correction=setupResponseCorrection(message,history,answer,sources.map(source=>source.tool));
+        if(correction){messages.push({role:"assistant",content:JSON.stringify(step)},{role:"system",content:correction});continue;}
         if (!answer || answer.endsWith(":")) {
           messages.push({role:"assistant",content:JSON.stringify(step)},{role:"user",content:"Your response was unfinished. Finish the answer from checked tool results. If information is genuinely missing, list the specific missing information; do not repeat questions already answered."});
           continue;

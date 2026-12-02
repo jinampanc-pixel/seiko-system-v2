@@ -14,7 +14,7 @@ import { assistantOrderReview, assertAssistantOrder, patchAssistantOrder, type A
 import { ORDER_STATUSES, saveRevision, type SeikoOrder } from "./order-domain";
 import { documentTotals, invoiceOutstanding, roundMoney, type SeikoCommercialDocument, type SeikoPaymentRecord } from "./seiko-billing";
 
-import { findOrderCandidates, countOrderPeople, countAnswer, type CountFilter } from "./assistant-queries";
+import { findOrderCandidates, clientDetailsFromOrders, countOrderPeople, countAnswer, type CountFilter } from "./assistant-queries";
 
 type Args = Record<string, unknown>;
 type ToolContext = { request: Request; business: string; userId: string };
@@ -39,6 +39,13 @@ async function currentOrder(ctx: ToolContext, orderId: unknown) {
   return row as { order: SeikoOrder; version: number };
 }
 export async function readAssistantTool(ctx: ToolContext, tool: string, args: Args): Promise<unknown> {
+  if(tool === "client_details"){
+    const actor=await authenticateActor(ctx.request);if(!actor||!await authorizePermission(actor,ctx.business,"orders.view"))throw new Error("Order-view permission required.");
+    const query=String(args.query||"").trim();if(query.length<3||query.length>120)throw new Error("Supply a client name of 3–120 characters.");
+    const rows=await env.DB!.prepare("SELECT id,order_no,status,json_extract(document_json,'$.details') details FROM erp_orders WHERE business_id=? AND json_extract(document_json,'$.deletedAt') IS NULL ORDER BY id LIMIT 5001").bind(ctx.business).all<{id:string;order_no:string;status:string;details:string}>();
+    if(rows.results.length>5000)throw new Error("Refine the client using an exact order number; more than 5,000 orders exist.");
+    return clientDetailsFromOrders(rows.results.map(row=>{const details=JSON.parse(row.details);return {orderId:row.id,orderNo:row.order_no,status:row.status,client:details.clientName||"",personCount:0,details};}),query);
+  }
   if (tool === "find_orders") {
     const actor = await authenticateActor(ctx.request);
     if (!actor || !await authorizePermission(actor, ctx.business, "orders.view")) throw new Error("Order-view permission required.");

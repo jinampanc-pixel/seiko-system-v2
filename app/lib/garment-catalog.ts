@@ -3,7 +3,7 @@ import { commerceOf, type PriceRule } from './order-commerce';
 import { stableLibraryId, type ProductLibraryRecord } from './business-library';
 
 export type CatalogPrice = { label: string; rate: number; basis: 'set'|'person'|'product'|'fixed'; taxRate: number; hsnSac: string; conditions?:{fieldName:string;match:string}[]; conditionMode?:'all'|'any' };
-export type CatalogGarment = { name:string; sizeHeader:string; specifications:Array<{name:string;role:'colour'|'pattern'|'attribute'|'asset';value:string;required:boolean;attachments:ArtworkAttachment[]}>; measurements:Array<Pick<MeasurementPolicy,'name'|'type'|'requiredMode'>> };
+export type CatalogGarment = { name:string; sizeHeader:string; specifications:Array<{name:string;role:'colour'|'pattern'|'attribute'|'asset';value:string;required:boolean;attachments:ArtworkAttachment[]}>; measurements:Array<Pick<MeasurementPolicy,'name'|'type'|'requiredMode'|'entryPlacement'>> };
 export type CatalogEntry = {
   id:string; kind:'garment'|'set'; name:string; category:string; archived:boolean;
   familyId?:string; familyName?:string; aliases?:string[];
@@ -26,7 +26,7 @@ export function sameCatalogVariant(a:CatalogEntry,b:CatalogEntry){return Boolean
 export function sameCatalogSet(a:CatalogEntry,b:CatalogEntry){const key=(e:CatalogEntry)=>JSON.stringify(e.components.map(c=>({...c,alternatives:[...c.alternatives].sort()})).sort((x,y)=>x.garmentId.localeCompare(y.garmentId)));return a.kind==='set'&&b.kind==='set'&&norm(a.name)===norm(b.name)&&key(a)===key(b);}
 export function isOriginalCatalogVariant(order:SeikoOrder,product:ProductPolicy){return Boolean(product.catalogSnapshotSignature&&product.catalogSnapshotSignature===catalogFingerprint(product.catalogFamilyId||catalogFamilyId(product.name),garmentSnapshot(order,product)));}
 export function garmentSnapshot(order:SeikoOrder,product:ProductPolicy):CatalogGarment {
-  return {name:product.name.trim(),sizeHeader:product.sizeHeader||'Size',specifications:product.specifications.map(s=>({name:s.name,role:s.role,value:s.mode==='same_for_all'||s.mode==='default_with_exceptions'?s.defaultValue:'',required:s.required,attachments:copy((s.attachments||[]).filter(f=>f.storageKey.startsWith('shared:')))})),measurements:order.measurements.filter(m=>m.appliesTo.includes(product.id)).map(m=>({name:m.name,type:m.type,requiredMode:m.requiredMode==='Always'?'Always':m.requiredMode==='Optional'?'Optional':'When present'}))};
+  return {name:product.name.trim(),sizeHeader:product.sizeHeader||'Size',specifications:product.specifications.map(s=>({name:s.name,role:s.role,value:s.mode==='same_for_all'||s.mode==='default_with_exceptions'?s.defaultValue:'',required:s.required,attachments:copy((s.attachments||[]).filter(f=>f.storageKey.startsWith('shared:')))})),measurements:order.measurements.filter(m=>m.appliesTo.includes(product.id)).map(m=>({name:m.name,type:m.type,...(m.entryPlacement?{entryPlacement:m.entryPlacement}:{}),requiredMode:m.requiredMode==='Always'?'Always':m.requiredMode==='Optional'?'Optional':'When present'}))};
 }
 export function catalogFromOrders(orders:SeikoOrder[],legacy:ProductLibraryRecord[]=[],known:CatalogEntry[]=[]):CatalogEntry[] {
   const entries=new Map<string,CatalogEntry>();

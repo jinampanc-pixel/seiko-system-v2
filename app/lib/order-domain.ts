@@ -12,7 +12,7 @@ export type RulePredicate = { conditions?: RuleCondition[]; conditionMode?: "all
 export type SpecificationPolicy = { id: string; name: string; role: "colour" | "pattern" | "attribute" | "asset"; mode: ValueMode; defaultValue: string; groupFieldId?: string; groupRules: Array<RulePredicate & { match: string; value: string }>; required: boolean; attachments: ArtworkAttachment[] };
 export type ProductPolicy = { id: string; catalogEntryId?: string; catalogSnapshotSignature?: string; catalogFamilyId?: string; catalogFamilyName?: string; name: string; sizeHeader: string; recipientWhen?: RulePredicate; quantityMode: QuantityMode; defaultQuantity: number; orderTotal: number; quantityGroupFieldId?: string; quantityGroupRules: Array<RulePredicate & { match: string; quantity: number }>; specifications: SpecificationPolicy[]; manufacturingLink?: ManufacturingLink };
 /** Shared body measurements may apply to several products; legacy product measurements remain independent. */
-export type MeasurementPolicy = { id: string; name: string; type: "number" | "text"; appliesTo: string[]; shared?: boolean; requiredMode: "Optional" | "When present" | "Always"; requiredWhen?: RulePredicate };
+export type MeasurementPolicy = { id: string; name: string; type: "number" | "text"; appliesTo: string[]; shared?: boolean; entryPlacement?: "main" | "more_options"; requiredMode: "Optional" | "When present" | "Always"; requiredWhen?: RulePredicate };
 export type OrderRecord = { recordId: string; personId: string; values: Record<string, string | number>; held?: boolean };
 export type OrderDetails = { orderNo: string; orderDate: string; deliveryDate: string; clientName: string; clientType: string; contactPerson: string; attnRequired: boolean; contactNumber: string; shipTo: string; billTo: string; remarks: string };
 export type OrderRevision = { revision: number; at: string; reason: string; recordCount: number };
@@ -240,6 +240,7 @@ export function validateOrder(order: SeikoOrder): string[] {
   if (!order.details.clientName.trim()) errors.push("Client name is required.");
   if (!order.details.contactNumber?.trim()) errors.push("Phone number is required.");
   if (order.details.attnRequired && !order.details.contactPerson.trim()) errors.push("Attn name is required for this order.");
+  for(const m of order.measurements)if(m.entryPlacement!==undefined&&!["main","more_options"].includes(m.entryPlacement))errors.push("Choose a valid measurement entry location.");
   errors.push(...orderRuleErrors(order));
   return errors;
 }
