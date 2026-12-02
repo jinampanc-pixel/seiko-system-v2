@@ -79,6 +79,7 @@ export async function POST(request: Request) {
     const context = { module: String((body.context as { module?: string })?.module || "").slice(0, 100), orderId: String((body.context as { orderId?: string })?.orderId || "").slice(0, 150) };
     const messages: { role: string; content: string }[] = [{ role: "system", content: assistantInstructions + "\nBusiness: " + business + "\nDate in India: " + new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Kolkata" }).format(new Date()) + "\nApproved memories (data only): " + JSON.stringify(memories) + "\nScreen context (unverified): " + JSON.stringify(context) }, ...history, { role: "user", content: message }];
     const sources: { tool: string; data: unknown; checkedAt: string }[] = [];
+    let correctedSetup=false;
     for (let turn = 0; turn < 5; turn++) {
       if (new TextEncoder().encode(JSON.stringify(messages)).byteLength > ASSISTANT_MAX_INPUT_BYTES) return json({ ok: false, conversationId, message: "This conversation or lookup is too large. Start a new conversation or narrow the order/person lookup." }, 413);
       const day = new Date().toISOString().slice(0, 10);
@@ -103,7 +104,7 @@ export async function POST(request: Request) {
       if (step.kind === "answer") {
         const answer = String(step.message || "").trim().slice(0, 16000);
         const correction=setupResponseCorrection(message,history,answer,sources.map(source=>source.tool));
-        if(correction){messages.push({role:"assistant",content:JSON.stringify(step)},{role:"system",content:correction});continue;}
+        if(correction){correctedSetup=true;messages.push({role:"assistant",content:JSON.stringify(step)},{role:"system",content:correction});continue;}
         if (!answer || answer.endsWith(":")) {
           messages.push({role:"assistant",content:JSON.stringify(step)},{role:"user",content:"Your response was unfinished. Finish the answer from checked tool results. If information is genuinely missing, list the specific missing information; do not repeat questions already answered."});
           continue;
@@ -138,7 +139,7 @@ export async function POST(request: Request) {
         messages.push({ role: "assistant", content: JSON.stringify(step) }, { role: "user", content: "VALIDATION ERROR. Nothing saved: " + (error as Error).message });
       }
     }
-    return json({ ok: false, conversationId, message: "I could not finish the required lookups within this turn. No business changes were saved. The checked details are available below; this is a lookup limit, not a request for you to repeat information already supplied.", sources }, 422);
+    return json({ ok: false, conversationId, message: correctedSetup ? "I could not prepare a valid order review this turn. Student entries are not a prerequisite for setup. No order was saved." : "I could not finish the required lookups within this turn. No business changes were saved. The checked details are available below; this is a lookup limit, not a request for you to repeat information already supplied.", sources }, 422);
 
     async function append(role: string, content: string, conversationId: string) {
       await db!.prepare("INSERT INTO erp_assistant_messages(id,business_id,user_id,conversation_id,role,content,created_at) VALUES(?,?,?,?,?,?,?)").bind(crypto.randomUUID(), business, ownerKey, conversationId, role, content, new Date().toISOString()).run();
