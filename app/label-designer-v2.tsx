@@ -1,4 +1,7 @@
 "use client";
+import {useDocumentSaveChoice} from "./document-save-choice";
+import {useLabelSetName} from "./label-set-name";
+import {labelContentKey} from "./lib/document-content-key";
 import { labelRecordRange } from "./lib/label-record-selection";
 import { CloseIcon, TrashIcon } from "./ui-icons";
 
@@ -412,9 +415,11 @@ export function LabelDesigner({ businessId, canManageSizes, order, onBack, initi
   onBack?: () => void;
   initialPurpose?: LabelPurpose | null;
 }) {
+  const {askSaveChoice,saveChoiceDialog}=useDocumentSaveChoice();
+  const {askLabelSetName,namingDialog}=useLabelSetName();
   const purpose: LabelPurpose = initialPurpose || "production";
   const actualOrder = order || null;
-  const printVerified=async()=>{try{if(actualOrder)await ensureOrderSheetFreshForOutput(actualOrder);await recordOutput({businessId,kind:"labels",id:actualOrder?.orderId||"standalone",title:"Label Sheet"},"print-requested",document.querySelector("main")?.outerHTML);window.print();}catch(e){window.alert((e as Error).message);}};
+  const printVerified=async()=>{const choice=await askSaveChoice("Label Set");if(choice==="cancel")return;if(choice==="save"&&!await saveLabelSet())return;try{if(actualOrder)await ensureOrderSheetFreshForOutput(actualOrder);await recordOutput({businessId,kind:"labels",id:actualOrder?.orderId||"standalone",title:"Label Sheet"},"print-requested",document.querySelector("main")?.outerHTML);window.print();}catch(e){window.alert((e as Error).message);}};
   const [representation, setRepresentation] = useState<Representation>(purpose === "packing" ? "package" : purpose === "inventory" ? "product_group" : "item");
   const [packagePlan, setPackagePlan] = useState<PackagePlan>("person");
   const [groupKeys, setGroupKeys] = useState<string[]>(purpose === "inventory" ? ["product", "size"] : ["product", "size"]);
@@ -562,17 +567,18 @@ export function LabelDesigner({ businessId, canManageSizes, order, onBack, initi
     setActiveLayoutId(layout.id); setLayoutName(layout.name); setPresetId(layout.presetId); setItems(layout.items); setAdvanced(layout.advanced); setLibrary(null);
   };
 
-  const saveLabelSet = () => {
-    const name = setName.trim() || uniqueName(`${purpose[0].toUpperCase()}${purpose.slice(1)} · ${actualOrder.details.clientName}`, labelSets.filter(item => item.orderId === actualOrder.orderId).map(item => item.name));
-    const saved: SavedLabelSet = {
+  const saveLabelSet = async () => {
+    const name=await askLabelSetName(setName,activeSetId);if(!name)return;
+    let saved: SavedLabelSet = {
       id: activeSetId || crypto.randomUUID(), name, orderId: actualOrder.orderId, orderNo: actualOrder.details.orderNo, client: actualOrder.details.clientName,
       createdAt: new Date().toISOString(), purpose, sourceMode: representationSourceMode(representation), personPackagePlan: packagePlan === "sets" ? "sets" : packagePlan === "products" ? "products" : "together",
       selectedRows: selectedForPrint.map(item => item.id), representation, packagePlan, groupKeys, filters, sortKey, groupKey, presetId, items: displayedItems, trace,
     };
-    const next = activeSetId ? labelSets.map(item => item.id === activeSetId ? saved : item) : [...labelSets, saved];
+    const duplicate=labelSets.find(item=>labelContentKey(item)===labelContentKey(saved));if(duplicate){const choice=await askSaveChoice("Label Set",duplicate.name);if(choice==="cancel")return;if(choice==="skip")return duplicate;saved={...saved,id:duplicate.id};}
+    const next=labelSets.some(item=>item.id===saved.id)?labelSets.map(item=>item.id===saved.id?saved:item):[...labelSets,saved];
     setLabelSets(next); setActiveSetId(saved.id); setSetName(name); setItems(displayedItems);
     writeLabelStorage(storageKey(businessId, "tasks-v1"), JSON.stringify(next));
-    flash(activeSetId ? "Label Set Updated" : "Label Set Saved");
+    flash(activeSetId ? "Label Set Updated" : "Label Set Saved");return saved;
   };
 
   const loadLabelSet = (saved: SavedLabelSet) => {
@@ -614,7 +620,7 @@ export function LabelDesigner({ businessId, canManageSizes, order, onBack, initi
   return <div className="page labelDesignerPage labelDesignerV2">
     <section className="labelTopbar panel labelV2Topbar"><div><p className="eyebrow">ORDER {actualOrder.details.orderNo} · {purpose.toUpperCase()}</p><h2>Labels for {actualOrder.details.clientName}</h2></div><div className="labelV2TopActions">{onBack && <button className="secondary appBackControl" onClick={onBack}>← Back</button>}<button className="primary" disabled={!selectedForPrint.length} onClick={() => void printVerified()}>Print · {selectedForPrint.length}</button></div></section>
 
-    <nav className="labelV2LibraryBar" aria-label="Label Libraries"><button className="secondary" onClick={saveLayout}>{activeLayoutId ? "Update Layout" : "Save Layout"}</button><button onClick={() => setLibrary(library === "layouts" ? null : "layouts")}>Layouts <span>{layouts.length}</span></button><i/><button className="primary labelSetSave" onClick={saveLabelSet}>{activeSetId ? "Update Label Set" : "Save Label Set"}</button><button onClick={() => setLibrary(library === "sets" ? null : "sets")}>Label Sets <span>{labelSets.filter(item => item.orderId === actualOrder.orderId).length}</span></button></nav>
+    {saveChoiceDialog}{namingDialog}<nav className="labelV2LibraryBar" aria-label="Label Libraries"><button className="secondary" onClick={saveLayout}>{activeLayoutId ? "Update Layout" : "Save Layout"}</button><button onClick={() => setLibrary(library === "layouts" ? null : "layouts")}>Layouts <span>{layouts.length}</span></button><i/><button className="primary labelSetSave" onClick={saveLabelSet}>{activeSetId ? "Update Label Set" : "Save Label Set"}</button><button onClick={() => setLibrary(library === "sets" ? null : "sets")}>Label Sets <span>{labelSets.filter(item => item.orderId === actualOrder.orderId).length}</span></button></nav>
 
     {library === "layouts" && <section className="panel labelV2Library"><div className="labelV2LibraryHead"><div><p className="eyebrow">LAYOUT LIBRARY</p><h3>Reusable Physical Layouts</h3></div><button title="Close Layout Library" type="button" className="iconButton uiIconButton uiCloseButton" onClick={() => setLibrary(null)} aria-label="Close Layout Library"><CloseIcon/></button></div><div className="labelV2LibraryRows">{layouts.map(layout => <article key={layout.id}><div><b>{layout.name}</b><small>{presets.find(item => item.id === layout.presetId)?.name || "Saved Size"}</small></div><button onClick={() => loadLayout(layout)}>Use</button>{canManageSizes && <button title={`Delete ${layout.name}`} type="button" className="iconButton uiIconButton" aria-label={`Delete ${layout.name}`} onClick={() => { const next = layouts.filter(item => item.id !== layout.id); setLayouts(next); writeLabelStorage(storageKey(businessId, "layouts-v2"), JSON.stringify(next)); }}><TrashIcon/></button>}</article>)}{!layouts.length && <p>No saved layouts yet.</p>}</div></section>}
     {library === "sets" && <section className="panel labelV2Library"><div className="labelV2LibraryHead"><div><p className="eyebrow">LABEL SET LIBRARY</p><h3>Saved Label Jobs for This Order</h3></div><button title="Close Label Set Library" type="button" className="iconButton uiIconButton uiCloseButton" onClick={() => setLibrary(null)} aria-label="Close Label Set Library"><CloseIcon/></button></div><div className="labelV2LibraryRows">{labelSets.filter(item => item.orderId === actualOrder.orderId).map(saved => <article key={saved.id}><div><b>{saved.name}</b><small>{saved.selectedRows.length} Selected · {saved.purpose}</small></div><button onClick={() => loadLabelSet(saved)}>Open</button><button onClick={() => { loadLabelSet(saved); window.setTimeout(() => void printVerified(), 80); }}>Print</button></article>)}{!labelSets.some(item => item.orderId === actualOrder.orderId) && <p>No saved label sets yet.</p>}</div></section>}

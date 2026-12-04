@@ -10,6 +10,16 @@ export async function recordOutput(context:OutputContext,action:OutputAction,con
 }
 type Pending=OutputContext&{action:OutputAction;digest?:string;eventId:string;requestedBy:string};
 const pendingKey='jinam:pending-output-activity-v1';let volatile:Pending[]|null=null,running=false;
+export async function queueSavedOutput(context:OutputContext,content:string){
+ const digest=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(content))),b=>b.toString(16).padStart(2,'0')).join('');
+ writePending([...readPending(),{...context,action:'keep-record',digest,eventId:crypto.randomUUID(),requestedBy:documentActor()}]);void flushOutputActivity();
+}
+export async function savedOutputExists(context:OutputContext,content:string){
+ const digest=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(content))),b=>b.toString(16).padStart(2,'0')).join('');
+ if(readPending().some(r=>r.businessId===context.businessId&&r.kind===context.kind&&r.id===context.id&&r.action==='keep-record'&&r.digest===digest))return true;
+ const response=await fetch('/api/erp/activity?'+new URLSearchParams({view:'saved-copy',businessId:context.businessId,kind:context.kind,id:context.id,digest}),{cache:'no-store',signal:AbortSignal.timeout(3000)});
+ const result=await response.json();if(!response.ok||!result.ok)throw Error(result.message||'Saved copies could not be checked.');return Boolean(result.exists);
+}
 function readPending():Pending[]{try{const rows=volatile||JSON.parse(localStorage.getItem(pendingKey)||'[]');return Array.isArray(rows)?rows:[];}catch{return volatile||[];}}
 function writePending(rows:Pending[]){try{localStorage.setItem(pendingKey,JSON.stringify(rows));volatile=null;}catch{volatile=rows;}window.dispatchEvent(new Event('jinam:output-list-updated'));}
 export function pendingOutputCount(context?:OutputContext){return readPending().filter(row=>!context||row.businessId===context.businessId&&row.id===context.id&&row.kind===context.kind).length;}

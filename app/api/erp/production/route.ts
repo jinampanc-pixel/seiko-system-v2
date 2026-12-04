@@ -1,6 +1,6 @@
 import { env } from 'cloudflare:workers';
 import { authenticateActor, authorizePermission } from '../../../lib/server-erp-auth';
-import { referenceAllocations, validOrderGroup, processedQuantity, productionDemand, reserveMembers, validateRelease, type ProductionHandoff, type ProductionLedger, type ProductionOrder } from '../../../lib/production-handoffs';
+import { validProductionMembers, productionContentKey, referenceAllocations, validOrderGroup, processedQuantity, productionDemand, reserveMembers, validateRelease, type ProductionHandoff, type ProductionLedger, type ProductionOrder } from '../../../lib/production-handoffs';
 
 const collection = 'production-handoffs-v1';
 const reply = (message:string,status=400,code?:string) => Response.json({ok:false,message,...(code?{code}:{})},{status,headers:{'Cache-Control':'no-store'}});
@@ -29,6 +29,12 @@ export async function POST(request:Request) {
     const targetRecord=targetId?await db.prepare("SELECT document_json FROM jinam_shared_records WHERE scope=? AND collection=? AND id=? AND id!='ledger'").bind(business,collection,targetId).first<{document_json:string}>():null;
     // Viewing an immutable saved snapshot never waits for live source/sheet synchronization.
     // All mutations and explicit source refresh still follow the full validation path below.
+    if(body.operation==='find-duplicate'){
+      if(!body.handoff||!Array.isArray(body.handoff.allocations)||body.handoff.allocations.length>3000||ids.length>25)return reply('Choose a valid handoff.');
+      const candidates=await db.prepare("SELECT document_json FROM jinam_shared_records WHERE scope=? AND collection=? AND id!='ledger' AND json_extract(document_json,'$.deletedAt') IS NULL AND EXISTS(SELECT 1 FROM json_each(document_json,'$.allocations') a WHERE json_extract(a.value,'$.orderId') IN (SELECT value FROM json_each(?)))").bind(business,collection,JSON.stringify(ids)).all<{document_json:string}>();
+      const duplicate=candidates.results.map(row=>JSON.parse(row.document_json) as ProductionHandoff).find(h=>productionContentKey(h)===productionContentKey(body.handoff!));
+      return Response.json({ok:true,version,orders:[],ledger:{handoffs:[]},duplicate:duplicate?{id:duplicate.id,number:duplicate.number,name:duplicate.name,status:duplicate.status}:null},{headers:{'Cache-Control':'no-store'}});
+    }
     if(body.operation==='get'){
       if(!targetRecord)return reply('Handoff unavailable.',404);
       const handoff=JSON.parse(targetRecord.document_json) as ProductionHandoff;
@@ -90,11 +96,13 @@ export async function POST(request:Request) {
       const input=body.handoff;
       if(!input || input.id==='ledger' || typeof input.id!=='string' || input.id.length>100 || !input.id || typeof input.name!=='string' || !input.name.trim() || !Array.isArray(input.allocations) || !Array.isArray(input.lays) || !input.allocations.length||input.allocations.length>3000 || input.lays.length>100)return reply('Invalid handoff.');
       const previous=ledger.handoffs.find(item=>item.id===input.id);
+      if(!previous&&ledger.handoffs.some(item=>!item.deletedAt&&productionContentKey(item)===productionContentKey(input)))return reply('This handoff is already saved. Choose Replace or Don’t Replace. Production quantities were not duplicated.',409,'DUPLICATE_DOCUMENT');
       if(previous && previous.status!=='Draft')return reply('Released handoffs are fixed. Create an additional handoff for changes.',409);
       if(!['normal','rework','extra','reference'].includes(input.purpose)||typeof input.reason!=='string')return reply('Invalid handoff purpose.');
       if(input.notes!==undefined&&(typeof input.notes!=='string'||input.notes.length>4000)||input.showNotes!==undefined&&typeof input.showNotes!=='boolean')return reply('Invalid handoff notes.');
       if(input.sourceGroups&&(typeof input.sourceGroups!=='object'||Array.isArray(input.sourceGroups)||Object.entries(input.sourceGroups).some(([id,group])=>!ids.includes(id)||!validOrderGroup(group))))return reply('Choose valid source order groups.');
-      const demand=productionDemand(orders,input.sourceGroups);const seen=new Set<string>();
+      if(!validProductionMembers(input.sourceMembers,orders))return reply("The filtered people or garments changed. Reopen the order filters before creating this handoff.",409);
+      const demand=productionDemand(orders,input.sourceGroups,input.sourceMembers);const seen=new Set<string>();
       let allocations=[];
       if(input.purpose==='reference'){
         if(!input.reason.trim()||input.lays.length)return reply('Reference sheets need instructions and cannot reserve cutting lays.');
@@ -107,7 +115,7 @@ export async function POST(request:Request) {
       }
       const layIds=new Set<string>();
       for(const lay of input.lays){if(typeof lay.id!=='string'||!lay.id||layIds.has(lay.id)||['pattern','fabric','width','stretch','grain','direction','checks'].some(key=>typeof lay[key as keyof typeof lay]!=='string')||typeof lay.confirmed!=='boolean')return reply('Invalid cutting lay.');layIds.add(lay.id);}
-      target={id:input.id,number:previous?.number||`PH-${String((await db.prepare("SELECT COUNT(*) AS total FROM jinam_shared_records WHERE scope=? AND collection=? AND id!='ledger'").bind(business,collection).first<{total:number}>())!.total+1).padStart(5,'0')}`,name:input.name.trim(),status:'Draft',...(input.sourceGroups?{sourceGroups:input.sourceGroups}:{}),purpose:input.purpose,reason:input.reason,allocations,lays:input.lays,events:[],createdAt:previous?.createdAt||now,history:[...(previous?.history||[]),{at:now,actor:actor.email,action:'Draft saved'}]};
+      target={id:input.id,number:previous?.number||`PH-${String((await db.prepare("SELECT COUNT(*) AS total FROM jinam_shared_records WHERE scope=? AND collection=? AND id!='ledger'").bind(business,collection).first<{total:number}>())!.total+1).padStart(5,'0')}`,name:input.name.trim(),status:'Draft',...(input.sourceGroups?{sourceGroups:input.sourceGroups}:{}),...(input.sourceMembers?{sourceMembers:input.sourceMembers}:{}),purpose:input.purpose,reason:input.reason,allocations,lays:input.lays,events:[],createdAt:previous?.createdAt||now,history:[...(previous?.history||[]),{at:now,actor:actor.email,action:'Draft saved'}]};
       target.notes=input.notes??previous?.notes??'';target.showNotes=input.showNotes??previous?.showNotes??false;
       target.saveFingerprint=saveFingerprint;
       if(previous)ledger.handoffs=ledger.handoffs.map(item=>item.id===target!.id?target!:item);else ledger.handoffs.push(target);
@@ -121,9 +129,14 @@ export async function POST(request:Request) {
         if(body.operation==='recover')delete target.deletedAt;
         // Document visibility never cancels issued work or releases its reserved quantities.
       }else if(target.deletedAt)return reply('Restore this document from Trash before changing it.',409);
+      else if(body.operation==='replace'){
+        if(!body.handoff||productionContentKey(target)!==productionContentKey(body.handoff))return reply('The saved handoff changed. Reopen and review it before replacing.',409);
+        target.name=body.handoff.name.trim().slice(0,120)||target.name;
+        // Identical replacement preserves allocations, reservations, status and work history.
+      }
       else if(body.operation==='release'){
         if(target.status!=='Draft')return reply('Only a draft can be released.',409);
-        try{const demand=productionDemand(orders,target.sourceGroups);validateRelease(target,ledger,demand);reserveMembers(target,ledger,demand);}catch(error){return reply((error as Error).message,409);}
+        try{const demand=productionDemand(orders,target.sourceGroups,target.sourceMembers);validateRelease(target,ledger,demand);reserveMembers(target,ledger,demand);}catch(error){return reply((error as Error).message,409);}
         guards.push(...orders.filter(item=>target!.allocations.some(row=>row.orderId===item.order.orderId)));
         target.status='Released';
       }else if(body.operation==='event'){

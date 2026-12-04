@@ -10,28 +10,39 @@ export type ProductionLay = { id: string; pattern: string; fabric: string; width
 export type ProductionEvent = { id: string; at: string; actor: string; allocationKey: string; operation: string; quantity: number; rejects: number; extras: number; reason: string };
 export type ProductionHandoff = {
   id: string; number: string; name: string; status: 'Draft'|'Released'|'In progress'|'Closed'|'Cancelled';
-  sourceGroups?:Record<string,string>; archivedAt?:string; deletedAt?:string;
+  sourceGroups?:Record<string,string>; sourceMembers?:ProductionMemberSelection; archivedAt?:string; deletedAt?:string;
   notes?:string; showNotes?:boolean;
   saveFingerprint?:string;
   purpose: 'normal'|'rework'|'extra'|'reference'; reason: string; allocations: ProductionAllocation[]; lays: ProductionLay[];
   events: ProductionEvent[]; history: { at: string; actor: string; action: string }[]; createdAt: string;
 };
 export type ProductionLedger = { handoffs: ProductionHandoff[] };
+/** Identity of the production content; names, versions and generated document IDs are not content. */
+export function productionContentKey(handoff:ProductionHandoff){return JSON.stringify({purpose:handoff.purpose,notes:handoff.showNotes?handoff.notes||'':'',allocations:handoff.allocations.map(r=>({orderId:r.orderId,orderNo:r.orderNo,client:r.client,productId:r.productId,product:r.product,variant:r.variant,specifications:r.specifications,quantity:r.quantity,images:r.images||[],members:(r.issuedMembers||r.members||[]).map(m=>({recordId:m.recordId,quantity:m.quantity})).sort((a,b)=>a.recordId.localeCompare(b.recordId))})).sort((a,b)=>JSON.stringify(a).localeCompare(JSON.stringify(b)))});}
 export type ProductionOrder = { order: SeikoOrder; version: number; productImages?:Record<string,{name:string;storageKey:string}[]> };
+export type ProductionMemberSelection=Record<string,Record<string,string[]>>;
+export function validProductionMembers(selection:ProductionMemberSelection|undefined,orders:ProductionOrder[]){
+ if(selection===undefined)return true;
+ if(!selection||typeof selection!=='object'||Array.isArray(selection)||Object.keys(selection).length>25)return false;
+ let count=0;
+ return Object.entries(selection).every(([orderId,products])=>{const order=orders.find(o=>o.order.orderId===orderId)?.order;if(!order||!products||typeof products!=='object'||Array.isArray(products))return false;const recordIds=new Set(order.records.map(r=>r.recordId));return Object.entries(products).every(([productId,ids])=>{const product=order.products.find(p=>p.id===productId);if(!product||!Array.isArray(ids)||!ids.length||new Set(ids).size!==ids.length)return false;count+=ids.length;return count<=25000&&ids.every(id=>typeof id==='string'&&(product.quantityMode==='order_total'?id==='order'||id==='order-total':recordIds.has(id)));});});
+}
 const text = (value: unknown) => String(value ?? '').trim();
 export const productionKey = (values: unknown[]) => JSON.stringify(values);
-export function productionDemand(orders: ProductionOrder[],sourceGroups:Record<string,string>={}): ProductionDemand[] {
+export function productionDemand(orders: ProductionOrder[],sourceGroups:Record<string,string>={},sourceMembers?:ProductionMemberSelection): ProductionDemand[] {
   const result = new Map<string, ProductionDemand>();
   for (const { order: raw, version, productImages } of orders) {
     if (raw.status === "Cancelled" || raw.archived || (raw as SeikoOrder & {deletedAt?:string}).deletedAt) continue;
     const order = normalizeProductMeasurements(raw), quantities = packingQuantities(order);
     const records = order.records.filter(record => recordInOrderGroup(order,record.recordId,sourceGroups[order.orderId]||"all") && !record.held && !order.fields.some(f=>/status|cancel/i.test(f.name)&&/^(cancelled|canceled|removed)$/i.test(String(record.values["field:"+f.id]||"").trim())) && !["cancelled","hold","awaiting"].includes(order.commerce?.people[record.recordId]?.state||""));
     for (const product of order.products.filter(item => item.name.trim())) {
+      const selected=sourceMembers?.[order.orderId]?.[product.id];if(sourceMembers&&!selected)continue;
       const images=[...new Map([...productImages?.[product.id]||[],...product.specifications.flatMap(spec=>spec.attachments||[]).filter(file=>file.mimeType.startsWith('image/')&&file.storageKey.startsWith('shared:'))].map(file=>[file.storageKey,{name:file.name,storageKey:file.storageKey}])).values()];
       if(product.quantityMode==='order_total'&&!recordInOrderGroup(order,'order-total',sourceGroups[order.orderId]||'all'))continue;
       const measurements = order.measurements.filter(item => item.appliesTo.includes(product.id) && item.name.trim());
       const rows = product.quantityMode === 'order_total' ? [{ recordId: 'order-total', personId: '', values: {} as Record<string,string|number> }] : records;
       rows.forEach((record, index) => {
+        if(selected&&!selected.includes(record.recordId)&&!(record.recordId==='order-total'&&selected.includes('order')))return;
         const blankRecord = !Object.keys(record.values).some(key => /^(measurement:|spec:)/.test(key) && text(record.values[key]));
         const quantity = product.quantityMode === 'order_total' ? product.orderTotal : blankRecord ? quantityForRecord(product, record, index === 0) : quantities.get(record.recordId)?.[product.id] || 0;
         if (!Number.isFinite(quantity) || quantity <= 0) return;

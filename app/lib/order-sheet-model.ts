@@ -1,5 +1,5 @@
 import { entryDisplayColumns } from "./measurement-entry-grid";
-import { normalizeProductMeasurements, usesStructuredRules, specificationForRecord, quantityForRecord, workspaceColumns, type SeikoOrder, type WorkspaceColumn, type OrderRecord } from "./order-domain";
+import { nextPersonReference, normalizeProductMeasurements, usesStructuredRules, specificationForRecord, quantityForRecord, workspaceColumns, type SeikoOrder, type WorkspaceColumn, type OrderRecord } from "./order-domain";
 import { packingQuantities } from "./packing-label-model";
 
 export const PEOPLE_SHEET = "People";
@@ -51,26 +51,27 @@ export function readOrderSheet(order:SeikoOrder,table:unknown[][],makeId:()=>str
  for(const id of [RECORD_KEY,PERSON_KEY,"_state",...orderSheetColumns(order).filter(c=>c.required).map(c=>c.id)])if(!keys.includes(id))throw Error("A required sheet column is missing. Refresh the sheet structure from order setup.");
  if(keys[0]!==RECORD_KEY||keys[1]!==PERSON_KEY)throw Error("Keep Record ID and Person ID as the first two columns. Their cells preserve each person’s history.");
  const columns=new Map(orderSheetColumns(order).map(c=>[c.id,c])), old=new Map(order.records.map(r=>[r.recordId,r])), seen=new Set<string>(),positions=new Map<string,number>();
+ const allocatedIds=new Set(table.slice(3).map(row=>String(row[1]??"").toUpperCase().replace(/^P-0*(\d+)$/,"P-$1")));let personSequence=order.personSequence||0;
  const records:OrderRecord[]=[], people={...(order.commerce?.people||{})}, identities:{row:number;recordId:string;personId:string}[]=[];
  for(let i=3;i<table.length;i++){
    const row=table[i];if(!row.some(v=>v!==null&&v!==undefined&&String(v).trim()))continue;
    if(!keys.some((k,n)=>columns.has(k)&&!k.startsWith("_")&&String(row[n]??"").trim()))throw Error(`Row ${i+1}: enter person details or remove the empty row.`);
    const read=(k:string)=>String(row[keys.indexOf(k)]??"").trim();
    const id=read(RECORD_KEY)||makeId();if(!/^[a-zA-Z0-9:_-]{1,150}$/.test(id)||seen.has(id))throw Error(`Row ${i+1}: duplicate or invalid Record ID. Do not copy hidden IDs when adding a person.`);seen.add(id);
-   const prior=old.get(id);if(!prior&&!keys.some((k,n)=>k.startsWith("field:")&&String(row[n]??"").trim()))throw Error(`Row ${i+1}: enter person details before adding quantities or measurements.`);const personId=read(PERSON_KEY)||prior?.personId||`ADD-${id.slice(0,8)}`;
+   const prior=old.get(id);if(!prior&&!keys.some((k,n)=>k.startsWith("field:")&&String(row[n]??"").trim()))throw Error(`Row ${i+1}: enter person details before adding quantities or measurements.`);let personId=read(PERSON_KEY)||prior?.personId||"";if(!personId||/^ADD-[a-f0-9]{8}$/i.test(personId)){personId=nextPersonReference([],personSequence);while(allocatedIds.has(personId.toUpperCase().replace(/^P-0*(\d+)$/,"P-$1")))personId=nextPersonReference([],Number(personId.slice(2)));allocatedIds.add(personId.toUpperCase().replace(/^P-0*(\d+)$/,"P-$1"));}personSequence=Math.max(personSequence,Number(/^P-(\d+)$/i.exec(personId)?.[1])||0);
    const state=read("_state").toLowerCase()||"active";if(!["active","awaiting","hold","cancelled"].includes(state))throw Error(`Row ${i+1}: choose Active, Awaiting, Hold or Cancelled.`);
    const values={...(prior?.values||{})};
    keys.forEach((key,n)=>{const c=columns.get(key);if(!c||c.derived||key.startsWith("_"))return;const raw=row[n]??"";if(typeof raw!=="string"&&typeof raw!=="number"&&raw!==null)throw Error(`Row ${i+1}: invalid cell value.`);const text=String(raw).trim();if(c.numeric&&text!==""&&key.endsWith(":assigned_qty")&&(!Number.isInteger(Number(text))||Number(text)<0))throw Error(`Row ${i+1}: ${c.groupLabel} / ${c.label} must be a valid ${key.endsWith(":assigned_qty")?"whole quantity of zero or more":"number"}.`);if(c.options?.length&&text&&!c.options.includes(text))throw Error(`Row ${i+1}: choose a saved option for ${c.label}.`);if(key.endsWith(":assigned_qty")){delete values[key.replace(":assigned_qty",":qty")];delete values[key.replace(":assigned_qty",":qty_override")];}if(text==="")delete values[key];else values[key]=c.numeric?numericCellValue(c,text):String(raw);});
    for(const f of order.fields.filter(f=>/status|cancel/i.test(f.name)))if(/^(cancelled|canceled|removed)$/i.test(String(values[`field:${f.id}`]||""))&&state==="active")values[`field:${f.id}`]="Active";
    positions.set(id,i);records.push({recordId:id,personId,values,held:state==="hold"});
    people[id]={...people[id],state:state as "active"|"awaiting"|"hold"|"cancelled",reason:people[id]?.reason||(["hold","cancelled"].includes(state)?"Updated in Google Sheets":""),batch:read("_batch"),readySize:read("_size")};
-   if(!read(RECORD_KEY)||!read(PERSON_KEY))identities.push({row:i,recordId:id,personId});
+   if(!read(RECORD_KEY)||read(PERSON_KEY)!==personId)identities.push({row:i,recordId:id,personId});
  }
  // A deleted spreadsheet row is ambiguous and must never silently remove a charge
  // or delivered person. Explicit cancellation retains their history and ID.
  for(const record of order.records)if(!seen.has(record.recordId))throw Error(`Person ${record.personId} is missing from the sheet. Restore that row and set Status to Cancelled to remove them from active work.`);
  if(new Set(records.map(r=>r.personId.toLowerCase())).size!==records.length)throw Error("Person IDs must be unique. Clear the ID on a new row to let the app assign one.");
- const normalized=normalizeProductMeasurements({...order,records,commerce:{rules:order.commerce?.rules||[],deliveries:order.commerce?.deliveries||[],issues:order.commerce?.issues||[],people}}),defaults=packingQuantities({...normalized,records:records.map(r=>({...r,held:false})),commerce:{...normalized.commerce!,people:Object.fromEntries(Object.entries(people).map(([id,p])=>[id,{...p,state:"active"}]))}}),fills:{row:number;column:number;value:string|number}[]=[];
+ const normalized=normalizeProductMeasurements({...order,personSequence,records,commerce:{rules:order.commerce?.rules||[],deliveries:order.commerce?.deliveries||[],issues:order.commerce?.issues||[],people}}),defaults=packingQuantities({...normalized,records:records.map(r=>({...r,held:false})),commerce:{...normalized.commerce!,people:Object.fromEntries(Object.entries(people).map(([id,p])=>[id,{...p,state:"active"}]))}}),fills:{row:number;column:number;value:string|number}[]=[];
  for(const r of normalized.records){const row=positions.get(r.recordId)!;for(const c of columns.values()){if(c.id.endsWith(":assigned_qty")&&!usesStructuredRules(normalized)&&r.values[c.id]===undefined){const id=c.id.slice(8,-13);const qty=defaults.get(r.recordId)?.[id]||0;r.values[c.id]=qty;fills.push({row,column:keys.indexOf(c.id),value:qty});}}if(!String(table[row]?.[keys.indexOf("_state")]||"").trim())fills.push({row,column:keys.indexOf("_state"),value:"Active"});}
  for(const r of normalized.records){const row=positions.get(r.recordId)!;for(const c of columns.values()){if(!c.derived)continue;const idx=keys.indexOf(c.id);if(idx<0)continue;let value:string|number='';const qty=c.id.match(/^product:(.+):resolved_qty$/);if(qty)value=quantityForRecord(normalized.products.find(p=>p.id===qty[1])!,r);const spec=c.id.match(/^spec:(.+):resolved$/);if(spec)value=specificationForRecord(normalized.products.flatMap(p=>p.specifications).find(s=>s.id===spec[1])!,r);if(String(table[row]?.[idx]??'')!==String(value))fills.push({row,column:idx,value});}}
  return {order:normalized,identities,fills};
@@ -94,7 +95,7 @@ export type SheetPersonEdit={recordId:string;isNew:boolean;changes:Record<string
 /** Build a narrow update against the latest sheet, preserving unrelated cells and histories. */
 export function prepareSheetPersonEdit(order:SeikoOrder,table:unknown[][],edit:SheetPersonEdit){
  if(!/^[a-zA-Z0-9:_-]{1,150}$/.test(edit.recordId))throw Error("Invalid person identity.");
- readOrderSheet(order,table,()=>crypto.randomUUID());
+ const existingSheet=readOrderSheet(order,table,()=>crypto.randomUUID());
  const keys=table[0].map(String),columns=new Map(orderSheetColumns(order).map(c=>[c.id,c]));
  let row=table.findIndex((r,i)=>i>=3&&r[0]===edit.recordId);
  if(row<0&&!edit.isNew)throw Error("This person is no longer in the sheet. Refresh before editing.");
@@ -107,7 +108,7 @@ export function prepareSheetPersonEdit(order:SeikoOrder,table:unknown[][],edit:S
   if(!adding&&current!==String(edit.expected[key]??"")&&current!==wanted)throw Error("This person was changed in Sheets or by another user. Refresh and review before saving.");
   next[column]=entered;if(current!==wanted)updates.push({column,value:entered});
  }
- if(adding){next[0]=edit.recordId;next[1]='ADD-'+edit.recordId.slice(0,8);row=table.length;}
+ if(adding){next[0]=edit.recordId;next[1]=nextPersonReference(existingSheet.order.records.map(r=>r.personId),existingSheet.order.personSequence||0);row=table.length;}
  const proposed=table.map(r=>[...r]);proposed[row]=next;
  const parsed=readOrderSheet(order,proposed,()=>crypto.randomUUID());
  // Fill defaults only for the new row; existing unrelated cells remain untouched.

@@ -45,6 +45,14 @@ export async function GET(request:Request){
   const actor=await authenticateActor(request);if(!actor)return reply("Sign in is required.",401);
   const url=new URL(request.url),business=url.searchParams.get('businessId')||'seiko',cursor=url.searchParams.get('before')||'9999',kind=url.searchParams.get('kind')||'';
   if(!['seiko','meth','veyn-health'].includes(business)||!['','order','production','billing','receipt','labels'].includes(kind)||cursor.length>128)return reply("Choose a valid activity filter.");
+  if(url.searchParams.get('view')==='saved-copy'){
+   const id=url.searchParams.get('id')||'',digest=url.searchParams.get('digest')||'';
+   if(!permissions[kind]||!id||id.length>128||!/^([a-f0-9]{64})$/.test(digest))return reply('Choose a valid saved document.');
+   if(!await authorizePermission(actor,business,permissions[kind])||['billing','receipt'].includes(kind)&&!await authorizePermission(actor,business,'financials.view')||kind==='labels'&&!await authorizePermission(actor,business,'orders.view'))return reply('Document access required.',403);
+   const db=env.DB?.withSession('first-primary');if(!db)return reply('Saved records are unavailable.',503);
+   const row=await db.prepare("SELECT action FROM erp_audit_events WHERE business_id=? AND entity_type=? AND entity_id=? AND json_extract(snapshot_json,'$.digest')=? AND action IN ('keep-record','queue-print','confirm-printed','remove-from-list') ORDER BY at DESC,rowid DESC LIMIT 1").bind(business,'output-'+kind,id,digest).first<{action:string}>();
+   return Response.json({ok:true,exists:Boolean(row&&row.action!=='remove-from-list')},{headers:{'Cache-Control':'no-store'}});
+  }
   if(url.searchParams.get('view')==='records'){
    if(!['labels','production','billing','receipt'].includes(kind))return reply('Choose a saved record type.');
    const ids=JSON.parse(url.searchParams.get('ids')||'[]');

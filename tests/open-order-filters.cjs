@@ -1,0 +1,1 @@
+module.exports=async page=>{const panel=page.locator('.ordersPage>.orderDetailFilters');if(await panel.getAttribute('open')===null)await panel.locator(':scope>summary').click();const section=panel.locator('.orderFacetSection').filter({has:page.getByText('Order Details',{exact:true})});if(await section.getAttribute('open')===null)await section.locator(':scope>summary').click();};

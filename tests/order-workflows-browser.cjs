@@ -185,8 +185,7 @@ module.exports = async ({ page, browser, sqlite, order, seed, navigate, base, or
   await action('SMOKE-001', 'Archive order'); await row('SMOKE-001').waitFor({ state: 'detached' });
   assert.equal(read(order.orderId).archived, true);
   await page.reload(); await navigate('Orders'); assert.equal(await row('SMOKE-001').count(), 0);
-  await page.getByRole('button', { name: uiLabel('Open order filters', true), exact: true }).click();
-  try { await page.getByLabel(uiLabel('Archived only', true), { exact: true }).check(); } catch(error) { require('node:fs').writeFileSync('work/archive-filter-failure.html',await page.content()); console.log(await page.locator('.orderTools').innerText(),await page.locator('.orderAdvancedFilters').innerText()); throw error; }
+  try { await require('./open-order-filters.cjs')(page);await page.getByLabel('Filter Order List',{exact:true}).selectOption('archived'); } catch(error) { require('node:fs').writeFileSync('work/archive-filter-failure.html',await page.content()); console.log(await page.locator('.orderTools').innerText(),await page.locator('.orderDetailFilters').innerText()); throw error; }
   await action('SMOKE-001', 'Restore order');
   assert.equal(read(order.orderId).archived, false);
   await page.reload(); await navigate('Orders');

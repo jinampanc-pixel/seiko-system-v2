@@ -16,7 +16,7 @@ export type MeasurementPolicy = { id: string; name: string; type: "number" | "te
 export type OrderRecord = { recordId: string; personId: string; values: Record<string, string | number>; held?: boolean };
 export type OrderDetails = { orderNo: string; orderDate: string; deliveryDate: string; clientName: string; clientType: string; contactPerson: string; attnRequired: boolean; contactNumber: string; shipTo: string; billTo: string; remarks: string };
 export type OrderRevision = { revision: number; at: string; reason: string; recordCount: number };
-export type SeikoOrder = { googleSheet?: { id:string; url:string; peopleSheetId?:number }; commerce?: OrderCommerce; orderId: string; status: OrderStatus; archived: boolean; details: OrderDetails; fields: OrderField[]; products: ProductPolicy[]; measurements: MeasurementPolicy[]; records: OrderRecord[]; revisions: OrderRevision[]; updatedAt: string; workspace?: { columnOrder?: string[]; hiddenColumns?: string[]; columnWidths?: Record<string, number>; columnAlignments?: Record<string, "left" | "center" | "right"> } };
+export type SeikoOrder = { personSequence?:number; googleSheet?: { id:string; url:string; peopleSheetId?:number }; commerce?: OrderCommerce; orderId: string; status: OrderStatus; archived: boolean; details: OrderDetails; fields: OrderField[]; products: ProductPolicy[]; measurements: MeasurementPolicy[]; records: OrderRecord[]; revisions: OrderRevision[]; updatedAt: string; workspace?: { columnOrder?: string[]; hiddenColumns?: string[]; columnWidths?: Record<string, number>; columnAlignments?: Record<string, "left" | "center" | "right"> } };
 
 // Preset definitions must be safe during a Workers module cold start.
 // Order creation assigns fresh IDs when it copies these templates.
@@ -271,3 +271,10 @@ export function orderGroupOptions(order:SeikoOrder){
 }
 export function orderGroupLabel(group:string){return group==="all"?"Whole order":group==="original"?"Original / ungrouped":group.startsWith("batch:")?group.slice(6):"Unknown group";}
 export function validOrderGroup(group:unknown){return typeof group==="string"&&(group==="all"||group==="original"||group.startsWith("batch:")&&group.slice(6).trim()===group.slice(6)&&group.length>6&&group.length<=126);}
+
+/** Public references are local to an order. recordId remains the immutable relationship key. */
+export function nextPersonReference(ids:string[],highWater=0){
+ const used=new Set(ids.map(id=>id.trim().toUpperCase()));let next=ids.reduce((max,id)=>Math.max(max,Number(/^P-(\d+)$/i.exec(id)?.[1])||0),highWater)+1;
+ while(used.has('P-'+String(next).padStart(3,'0')))next++;
+ return 'P-'+String(next).padStart(3,'0');
+}

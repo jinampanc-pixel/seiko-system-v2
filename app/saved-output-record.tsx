@@ -11,7 +11,7 @@ export function useSavedOutputRecords(businessId:string,kind:"labels"|"productio
  useEffect(()=>{void refresh();const changed=()=>void refresh();window.addEventListener('jinam:output-list-updated',changed);window.addEventListener('jinam:label-storage',changed);return()=>{window.removeEventListener('jinam:output-list-updated',changed);window.removeEventListener('jinam:label-storage',changed);};},[refresh]);
  return {records,error,refresh};
 }
-const labels:Record<string,string>={'confirm-printed':'Confirmed printed','queue-print':'Marked not printed','print-requested':'Print dialog requested','download-requested':'PDF download requested','pdf-prepared':'PDF prepared','document-opened':'Document opened','share-requested':'Share requested'};
+const labels:Record<string,string>={'keep-record':'Saved In App','confirm-printed':'Confirmed printed','queue-print':'Marked not printed','print-requested':'Print dialog requested','download-requested':'PDF download requested','pdf-prepared':'PDF prepared','document-opened':'Document opened','share-requested':'Share requested'};
 const date=(at:string)=>!at?'Time unavailable':new Date(at).toLocaleString('en-IN',{dateStyle:'medium',timeStyle:'short'});
 export function SavedOutputRecordDetails({record,businessId,kind,id}:{record?:SavedOutputRecord;businessId:string;kind:"labels"|"production"|"billing"|"receipt";id:string}){
  const [error,setError]=useState(''),[busy,setBusy]=useState(false);const pending=useRef(false);

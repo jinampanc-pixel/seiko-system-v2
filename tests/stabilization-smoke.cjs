@@ -192,11 +192,10 @@ function load(path, imports = {}) {
       assert.equal(await page.locator('.orderRow').count(), 1);
       await page.getByPlaceholder('Search order, client, type or status').fill('');
       await page.waitForFunction(() => document.querySelectorAll('.orderRow').length === 10);
-      await page.getByRole('button', { name: uiLabel('Open order filters', true), exact: true }).click();
-      await page.locator('.orderAdvancedFilter.status select').selectOption('Production');
+      await require('./open-order-filters.cjs')(page);await page.getByLabel('Filter Order Status',{exact:true}).selectOption('Production');
       await page.waitForFunction(() => document.querySelectorAll('.orderRow').length === 1);
       await page.locator('.orderRow').filter({ hasText: 'SCALE-1000' }).waitFor();
-      await page.getByRole('button', { name: uiLabel('Clear all', true), exact: true }).click();
+      await page.getByLabel('Filter Order Status',{exact:true}).selectOption('');
       await page.waitForFunction(() => document.querySelectorAll('.orderRow').length === 10);
       await page.getByRole('button', { name: uiLabel('Next', true), exact: true }).click();
       assert.equal(await page.locator('.orderRow').count(), 10);
