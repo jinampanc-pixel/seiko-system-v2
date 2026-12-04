@@ -52,3 +52,8 @@
   .paymentTargetPicker .paymentTargetRow { width: 100%; min-width: 0; }
   .paymentTargetIdentity { min-width: 0; overflow-wrap: anywhere; }
 }
+
+/* Let touch gestures continue to the page at list boundaries. Dialogs retain their own scroll boundary. */
+@media (max-width:900px){
+ .productionWorkspace :is(.productionOrderList,.productionSavedList,.productionEditorTable,.productionSheetPreview),.workspacePage .workspaceTableWrap{overscroll-behavior-y:auto}
+}

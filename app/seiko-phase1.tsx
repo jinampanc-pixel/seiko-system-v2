@@ -146,19 +146,23 @@ function HomeOrderList({orders, rows, resetKey}: {orders: SeikoOrder[]; rows: nu
   const host = useRef<HTMLDivElement>(null);
   const [scroll, setScroll] = useState({key:"", top:0});
   const [mobile, setMobile] = useState(false);
+  const [page, setPage] = useState({key:"", index:0});
   useEffect(()=>{const media=window.matchMedia("(max-width: 900px)"); const update=()=>setMobile(media.matches);update();media.addEventListener("change",update);return()=>media.removeEventListener("change",update);},[]);
   const rowHeight = mobile ? 184 : 88;
   const scrollKey=[resetKey,rows,rowHeight].join("|");
   const offset=scroll.key===scrollKey?scroll.top:0;
   useEffect(()=>{if(host.current)host.current.scrollTop=0;},[scrollKey]);
-  const start=Math.min(Math.max(0,Math.floor(offset/rowHeight)-2),Math.max(0,orders.length-rows));
-  const end=Math.min(orders.length,start+rows+4);
+  const pageCount=Math.max(1,Math.ceil(orders.length/rows));
+  const pageIndex=Math.min(page.key===scrollKey?page.index:0,pageCount-1);
+  const start=mobile?pageIndex*rows:Math.min(Math.max(0,Math.floor(offset/rowHeight)-2),Math.max(0,orders.length-rows));
+  const end=Math.min(orders.length,start+rows+(mobile?0:4));
+  const changePage=(index:number)=>{setPage({key:scrollKey,index});host.current?.scrollIntoView({block:"start"});};
   // eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- Keyboard users must be able to focus and scroll this overflow region.
-  return <div ref={host} className="seikoDashboardOrderList homeOrderScroll" role="region" aria-label="Home Orders" tabIndex={0} style={{height: Math.min(rows,Math.max(1,orders.length))*rowHeight}} onScroll={event=>setScroll({key:scrollKey,top:event.currentTarget.scrollTop})}>
-    <div aria-hidden="true" style={{height:start*rowHeight}}/>
+  return <><div ref={host} className="seikoDashboardOrderList homeOrderScroll" role="region" aria-label="Home Orders" tabIndex={0} style={{height: mobile?"auto":Math.min(rows,Math.max(1,orders.length))*rowHeight}} onScroll={event=>setScroll({key:scrollKey,top:event.currentTarget.scrollTop})}>
+    <div aria-hidden="true" style={{height:mobile?0:start*rowHeight}}/>
     {orders.length?orders.slice(start,end).map(order=><article className="seikoDashboardActivityRow homeOrderOperationalRow" key={order.orderId}><button type="button" className="homeOrderOpen" title={`${order.details.orderNo} · ${order.details.clientName}`} onClick={()=>openSeikoOrder(order)}><strong>{order.details.orderNo||order.orderId}</strong><span>{order.details.clientName||"Client"}</span></button><HomeOrderDetails order={order}/><div className="homeOrderStatus"><OrderWorkflowButton businessId="seiko" order={order}/></div><HomeOrderActions order={order}/></article>):<div className="seikoDashboardActivityEmpty">No orders match your search or filters.</div>}
-    <div aria-hidden="true" style={{height:(orders.length-end)*rowHeight}}/>
-  </div>;
+    <div aria-hidden="true" style={{height:mobile?0:(orders.length-end)*rowHeight}}/>
+  </div>{mobile&&pageCount>1&&<nav className="homeOrderPagination" aria-label="Home Order Pages"><button type="button" className="secondary" disabled={pageIndex===0} onClick={()=>changePage(pageIndex-1)}>Previous</button><span>{pageIndex+1} / {pageCount}</span><button type="button" className="secondary" disabled={pageIndex===pageCount-1} onClick={()=>changePage(pageIndex+1)}>Next</button></nav>}</>;
 }
 function HomeOrderDetails({order}:{order:SeikoOrder}){
  const anchor=useRef<HTMLButtonElement>(null),[position,setPosition]=useState<{left:number;top:number}|null>(null);
