@@ -1,4 +1,4 @@
-/* Shared scrollbars: retain native touch scrolling and reserve desktop page space. */
+/* Shared scrollbars: retain native touch scrolling. */
 :where(*){scrollbar-width:thin;scrollbar-color:var(--gold,#b58e50) transparent}
 :where(*)::-webkit-scrollbar{width:10px;height:10px}
 :where(*)::-webkit-scrollbar-track{background:transparent}
@@ -6,5 +6,5 @@
 :where(*)::-webkit-scrollbar-thumb:hover{background-color:var(--navy,#173c5e)}
 :where(*)::-webkit-scrollbar-corner{background:transparent}
 :where(*)::-webkit-scrollbar-button{display:none}
-@media(min-width:901px) and (pointer:fine){html{scrollbar-gutter:stable both-edges;scrollbar-width:auto}html::-webkit-scrollbar{width:12px}html::-webkit-scrollbar-thumb{border-width:3px}}
+@media(min-width:901px) and (pointer:fine){html{scrollbar-width:auto}html::-webkit-scrollbar{width:12px}html::-webkit-scrollbar-thumb{border-width:3px}}
 @media(forced-colors:active){:where(*){scrollbar-color:auto}}
