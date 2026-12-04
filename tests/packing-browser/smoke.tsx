@@ -53,3 +53,4 @@ import { OrderWorkflowHost } from "../../app/order-workflow";
 createRoot(document.getElementById("root")!).render(<AccessProvider><OrderWorkflowHost/><PersonLookup/><BusinessApplicationRouter><Home/></BusinessApplicationRouter></AccessProvider>);
 
 import "../../app/chevron-consistency.css";
+import "../../app/scrollbars.css";

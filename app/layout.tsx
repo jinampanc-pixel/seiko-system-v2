@@ -48,6 +48,7 @@ import "./seiko-brand-theme.css";
 import "./control-consistency.css";
 import "./mobile-ux.css";
 import "./chevron-consistency.css";
+import "./scrollbars.css";
 import { PersonLookup } from "./person-lookup";
 import { AccessProvider } from "./access-control";
 import { BusinessApplicationRouter } from "./business-application-router";
