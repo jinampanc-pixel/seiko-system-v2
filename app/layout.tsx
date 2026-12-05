@@ -49,6 +49,8 @@ import "./control-consistency.css";
 import "./mobile-ux.css";
 import "./chevron-consistency.css";
 import "./scrollbars.css";
+import "./dismissible-message.css";
+import "./label-print-alignment.css";
 import { PersonLookup } from "./person-lookup";
 import { AccessProvider } from "./access-control";
 import { BusinessApplicationRouter } from "./business-application-router";
@@ -63,5 +65,5 @@ export const metadata: Metadata = {
 };
 
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
-  return <html lang="en"><head><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"/></head><body><AccessProvider><OrderWorkflowHost/><PersonLookup/><BusinessApplicationRouter>{children}</BusinessApplicationRouter></AccessProvider></body></html>;
+  return <html lang="en"><head><meta name="theme-color" content="#173c5e"/><meta name="color-scheme" content="light"/><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"/></head><body><AccessProvider><OrderWorkflowHost/><PersonLookup/><BusinessApplicationRouter>{children}</BusinessApplicationRouter></AccessProvider></body></html>;
 }

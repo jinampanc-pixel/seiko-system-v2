@@ -1,4 +1,6 @@
 "use client";
+import { DismissibleMessage } from "./dismissible-message";
+
 
 import { useCallback, useEffect, useState } from "react";
 
@@ -78,7 +80,7 @@ export function ModernLoginOptions({ onSignedIn }: { onSignedIn: () => Promise<v
       {methods.available.apple && <button type="button" className="federatedButton apple" onClick={() => window.location.assign("/api/erp/auth/oauth/apple/start")}><span aria-hidden="true">●</span>Continue with Apple</button>}
       {passkeySupported && <button type="button" className="federatedButton passkey" disabled={busy === "passkey"} onClick={() => void passkeyLogin()}><span aria-hidden="true">⌁</span>{busy === "passkey" ? "Checking Passkey…" : "Use a Passkey"}</button>}
     </div>
-    {error && <div className="accessError" role="alert">{error}</div>}
+    {error && <DismissibleMessage className="accessError" role="alert">{error}</DismissibleMessage>}
   </div>;
 }
 
@@ -133,7 +135,7 @@ export function ModernAccountMethods() {
 
   return <section className="signInMethodsCard">
     <div className="signInMethodsHead"><div><h3>Sign-in Methods</h3></div></div>
-    {error && <div className="accessError" role="alert">{error}</div>}
+    {error && <DismissibleMessage className="accessError" role="alert">{error}</DismissibleMessage>}
     <div className="signInMethodList">
       <div className="signInMethodRow"><span className="methodIcon">•••</span><span><strong>Password</strong><small>{methods.hasPassword ? "Available for Email or Phone Login" : "No Password Currently Set"}</small></span><span className={`methodStatus ${methods.hasPassword ? "linked" : ""}`}>{methods.hasPassword ? "Ready" : "Not Set"}</span></div>
       {methods.available.google && <div className="signInMethodRow"><span className="methodIcon">G</span><span><strong>Google</strong><small>{google ? google.email || "Linked Google Account" : "Use a Verified Google Account"}</small></span>{google ? <button className="secondary compact" disabled={busy === "google"} onClick={() => void removeProvider("google")}>Remove</button> : <button className="secondary compact" onClick={() => window.location.assign("/api/erp/auth/oauth/google/start?mode=link")}>Link</button>}</div>}

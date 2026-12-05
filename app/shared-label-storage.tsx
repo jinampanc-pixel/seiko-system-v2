@@ -1,4 +1,5 @@
 "use client";
+import { DismissibleMessage } from "./dismissible-message";
 import { useEffect, useState, type ReactNode } from "react";
 import { initializeLabelStorage, labelRecoveryCopy } from "./lib/label-storage";
 
@@ -24,5 +25,5 @@ export function SharedLabelStorage({ business, enabled, children }: { business: 
     const url = URL.createObjectURL(new Blob([JSON.stringify(labelRecoveryCopy(business), null, 2)], { type: "application/json" }));
     const link = document.createElement("a"); link.href = url; link.download = `${business}-label-recovery.json`; link.click(); URL.revokeObjectURL(url);
   };
-  return <>{enabled && message && message !== "Labels loaded from shared storage." && <div className="labelStorageStatus" role="status" style={{ padding: "8px 16px" }}>{message} {!healthy && <><button type="button" onClick={() => void initializeLabelStorage(business).catch(error => setMessage(error.message))}>Retry Label Sync</button> <button type="button" onClick={recover}>Download Label Recovery Copy</button></>}</div>}{enabled && readyBusiness !== business ? <p role="status">Loading shared label libraries…</p> : children}</>;
+  return <>{enabled && message && message !== "Labels loaded from shared storage." && <DismissibleMessage className="labelStorageStatus" role="status" style={{ padding: "8px 16px" }}>{message} {!healthy && <><button type="button" onClick={() => void initializeLabelStorage(business).catch(error => setMessage(error.message))}>Retry Label Sync</button> <button type="button" onClick={recover}>Download Label Recovery Copy</button></>}</DismissibleMessage>}{enabled && readyBusiness !== business ? <p role="status">Loading shared label libraries…</p> : children}</>;
 }

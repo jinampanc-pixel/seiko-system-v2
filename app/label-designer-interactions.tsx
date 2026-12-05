@@ -1,4 +1,5 @@
 "use client";
+import { addMessageDismissButton } from "./lib/dismiss-message";
 
 import { useEffect } from "react";
 
@@ -227,7 +228,7 @@ export function LabelDesignerInteractions() {
       const note = document.createElement("p");
       note.className = "labelSizeValidation";
       note.setAttribute("role", "alert");
-      note.textContent = message;
+      note.textContent = message; addMessageDismissButton(note);
       editor.querySelector(".customSizeActions")?.insertAdjacentElement("beforebegin", note);
       if (!name?.value.trim()) name?.focus();
       return false;

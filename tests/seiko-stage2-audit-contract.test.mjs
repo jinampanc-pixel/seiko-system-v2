@@ -287,7 +287,7 @@ test("label preview uses real point-to-mm typography and a physical 1 mm grid", 
 test("label copies are requested after Print instead of occupying the header", () => {
   assert.match(labelFinalization, /function askPrintCopies/);
   assert.match(labelFinalization, /labelPrintCopiesDialog/);
-  assert.match(labelFinalization, /function labelOnlyPrint\(copies = 1, context\?:OutputContext\)/i);
+  assert.match(labelFinalization, /function labelOnlyPrint\(copies = 1, context\?:OutputContext, options\?: \{testRow\?: boolean\}\)/i);
   assert.match(labelFinalization, /askPrintCopies\(selected, copies => \{void labelOnlyPrint\(copies\);\}\)/i);
   assert.match(labelFinalization, /flatMap\(label => Array\.from\(\{ length: copies \}/);
   assert.doesNotMatch(labelFinalization, /function syncPrintCopies/);

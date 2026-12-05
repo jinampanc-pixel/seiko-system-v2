@@ -1,4 +1,6 @@
 "use client";
+import { DismissibleMessage } from "./dismissible-message";
+
 import { uiStatusLabel } from "./lib/ui-copy";
 
 import { useEffect, useMemo, useState } from "react";
@@ -93,7 +95,7 @@ function VeynHome({ businessId, membership, onOpen }: { businessId: string; memb
         {canAccess(membership, "billing") && <button type="button" className="secondary" onClick={() => onOpen("billing")}>Commercial Pipeline</button>}
       </div>
     </div>
-    {loadError && <div className="accessError" role="alert">{loadError}</div>}
+    {loadError && <DismissibleMessage className="accessError" role="alert">{loadError}</DismissibleMessage>}
     <div className="jinamDashboardGrid">
       <button type="button" className="jinamDashboardCard veynDashboardButton" onClick={() => onOpen("orders")}><small>OPEN REQUIREMENTS</small><strong>{open.length}</strong><span>Institutional Work Still Active</span></button>
       <button type="button" className="jinamDashboardCard veynDashboardButton" onClick={() => onOpen("billing")}><small>AWAITING PO</small><strong>{awaitingPo.length}</strong><span>Accepted Quotations Without PO</span></button>

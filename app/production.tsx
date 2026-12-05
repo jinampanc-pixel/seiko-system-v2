@@ -1,4 +1,6 @@
 "use client";
+import { DismissibleMessage } from "./dismissible-message";
+
 import { TrashIcon } from "./ui-icons";
 import { useState } from "react";
 
@@ -33,7 +35,7 @@ export function ProductionSetup({businessId,canManage}:{businessId:string;canMan
  return <div className="page productionPage">
   <section className="productionIntro panel"><div><p className="eyebrow">PRODUCTION SETUP</p><h2>Production Setup</h2></div>{canManage&&<button className="primary" onClick={save}>{dirty?"Save Setup":saved?"Saved":"Save Setup"}</button>}</section>
   <p className="productionScope">Business planning defaults for {businessId.toUpperCase()} in this browser. These preferences do not currently change order processing or calculate payroll automatically.</p>
-  {error&&<p className="productionSaveError" role="alert">{error}</p>}
+  {error&&<DismissibleMessage className="productionSaveError" role="alert">{error}</DismissibleMessage>}
   <p className="productionSaveStatus" role="status">{dirty?"Unsaved changes":saved?"Setup saved in this browser.":"No unsaved changes"}</p>
   <section className="identityFlow panel"><div><b>Optional Production Levels</b><span>Order</span><i>→</i><span className={policy.cutPlans?"on":""}>Cut Plan · {policy.cutPlans?"On":"Off"}</span><i>→</i><span className={policy.bundles?"on":""}>Bundle · {policy.bundles?"On":"Off"}</span><i>→</i><span className={policy.garmentCodes?"on":""}>Garment · {policy.garmentCodes?"On":"Off"}</span><i>→</i><span>Package</span></div></section>
   <div className="productionColumns"><section className="panel"><div className="sectionTitle"><div><h3>Workflow Options</h3></div></div><div className="policyList"><PolicyToggle label="Use Cut Plans" help="Plan fabric, colour, sizes, quantities and plies." checked={policy.cutPlans} disabled={!canManage} onChange={value=>setPolicy({...policy,cutPlans:value})}/><PolicyToggle label="Use Bundle Tickets" help="Track grouped cut components before individual garments." checked={policy.bundles} disabled={!canManage} onChange={value=>setPolicy({...policy,bundles:value})}/><PolicyToggle label="Create Garment Codes" help="One permanent identity can collect every later event." checked={policy.garmentCodes} disabled={!canManage} onChange={value=>setPolicy({...policy,garmentCodes:value})}/><PolicyToggle label="Allow Optional Start Scans" help="Operations normally need only a Complete scan." checked={policy.workerStart} disabled={!canManage} onChange={value=>setPolicy({...policy,workerStart:value})}/><PolicyToggle label="Calculate Payroll Credits" help="Only payable completed operations create credit." checked={policy.payroll} disabled={!canManage} onChange={value=>setPolicy({...policy,payroll:value})}/></div></section>

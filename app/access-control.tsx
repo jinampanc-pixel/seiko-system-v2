@@ -1,4 +1,6 @@
 "use client";
+import { DismissibleMessage } from "./dismissible-message";
+
 import {APP_ICONS} from "./lib/app-icons";
 import { CloseIcon , ChevronDownIcon} from "./ui-icons";
 
@@ -223,7 +225,7 @@ function AccessGate({ status, message, onRetry }: { status: AccessStatus; messag
         <form className="erpLoginForm" onSubmit={event => { event.preventDefault(); void signIn(); }}>
           <label><span>Email or Phone</span><input autoComplete="username" value={identifier} onChange={event => setIdentifier(event.target.value)} placeholder="Email or mobile number"/></label>
           <label><span>Password</span><input type="password" autoComplete="current-password" value={password} onChange={event => setPassword(event.target.value)} placeholder="Password"/></label>
-          {formError && <div className="accessError" role="alert">{formError}</div>}
+          {formError && <DismissibleMessage className="accessError" role="alert">{formError}</DismissibleMessage>}
           {!bootstrapOpen && <button className="primary" type="submit" disabled={busy || !identifier.trim() || !password}>{busy ? "Signing In…" : "Sign In"}</button>}
           <button type="button" className="secondary" onClick={() => setBootstrapOpen(value => !value)}>{bootstrapOpen ? "First-owner Setup (One Time)" : "Create First SEIKO Owner"}</button>
           {bootstrapOpen && <div className="bootstrapPanel"><label><span>Owner Name</span><input value={bootstrapName} onChange={event => setBootstrapName(event.target.value)} /></label><button type="button" className="primary" onClick={() => void bootstrap()} disabled={busy || !identifier.trim() || password.length < 12}>Create Owner Account</button></div>}
@@ -235,7 +237,7 @@ function AccessGate({ status, message, onRetry }: { status: AccessStatus; messag
       {status === "change-password" && <form className="erpLoginForm" onSubmit={event => { event.preventDefault(); void changePassword(); }}>
         <label><span>New Password</span><input type="password" autoComplete="new-password" value={newPassword} onChange={event => setNewPassword(event.target.value)} placeholder="At least 12 characters"/></label>
         <label><span>Confirm Password</span><input type="password" autoComplete="new-password" value={confirmPassword} onChange={event => setConfirmPassword(event.target.value)} placeholder="Repeat your password"/></label>
-        {formError && <div className="accessError" role="alert">{formError}</div>}
+        {formError && <DismissibleMessage className="accessError" role="alert">{formError}</DismissibleMessage>}
         <button className="primary" type="submit" disabled={busy || newPassword.length < 12 || !confirmPassword}>{busy ? "Saving…" : "Set Password & Continue"}</button>
 
         <button className="secondary" type="button" disabled={busy} onClick={() => void logoutSession()}>Sign Out</button>

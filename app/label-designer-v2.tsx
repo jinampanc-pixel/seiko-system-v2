@@ -1,4 +1,5 @@
 "use client";
+import { addMessageDismissButton } from "./lib/dismiss-message";
 import {useDocumentSaveChoice} from "./document-save-choice";
 import {useLabelSetName} from "./label-set-name";
 import {labelContentKey} from "./lib/document-content-key";
@@ -142,7 +143,7 @@ function flash(message: string) {
   node.className = "labelV2Toast";
   node.setAttribute("role", "status");
   node.textContent = `✓ ${message}`;
-  document.body.appendChild(node);
+  addMessageDismissButton(node); document.body.appendChild(node);
   window.setTimeout(() => node.remove(), 2200);
 }
 

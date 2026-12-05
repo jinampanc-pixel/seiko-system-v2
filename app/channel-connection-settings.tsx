@@ -1,4 +1,5 @@
 "use client";
+import { DismissibleMessage } from "./dismissible-message";
 
 import { useEffect, useMemo, useState } from "react";
 import {
@@ -147,7 +148,7 @@ export function ChannelConnectionSettings() {
         >{provider === "shopify" ? (busyId ? "Starting…" : "Connect Shopify") : "Prepare Connection"}</button>
       </div>}
     </div>}
-    {notice && <p className="channelConnectionStatus" role="status">{notice}</p>}
+    {notice && <DismissibleMessage className="channelConnectionStatus" role="status">{notice}</DismissibleMessage>}
     <div className="jinamDashboardList">
       {connections.map(connection => <div className="jinamDashboardRow" key={connection.id}>
         <div><strong>{connection.label}</strong><span>{connection.storeUrl}</span></div>

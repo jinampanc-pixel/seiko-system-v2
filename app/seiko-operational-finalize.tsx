@@ -1,4 +1,5 @@
 "use client";
+import { addMessageDismissButton } from "./lib/dismiss-message";
 
 import { useEffect } from "react";
 import { startDomEnhancement } from "./lib/dom-enhancement";
@@ -27,7 +28,7 @@ function toast(message: string, undo?: () => void) {
     button.addEventListener("click", () => { undo(); node.remove(); });
     node.appendChild(button);
   }
-  document.body.appendChild(node);
+  addMessageDismissButton(node); document.body.appendChild(node);
   window.setTimeout(() => node.remove(), 5000);
 }
 

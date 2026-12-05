@@ -1,4 +1,6 @@
 "use client";
+import { DismissibleMessage } from "./dismissible-message";
+
 import { uiStatusLabel } from "./lib/ui-copy";
 import { CloseIcon } from "./ui-icons";
 
@@ -114,7 +116,7 @@ export function VeynOrders({
       <button type="button" className="secondary" onClick={() => void load()}>Refresh</button>
     </div>
 
-    {error && <div className="accessError" role="alert">{error}</div>}
+    {error && <DismissibleMessage className="accessError" role="alert">{error}</DismissibleMessage>}
 
     <div className="panel veynRegister">
       <div className="veynRegisterHead"><span>Requirement</span><span>Items</span><span>Status</span><span>Updated</span><span>Actions</span></div>

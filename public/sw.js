@@ -1,5 +1,5 @@
-const CACHE = "seiko-tailors-shell-v7";
-const SHELL = ["/", "/manifest.webmanifest?v=5", "/icons/seiko-collar-gold-v7.svg", "/icons/seiko-collar-gold-v7-192.png", "/icons/seiko-collar-gold-v7-512.png", "/icons/seiko-collar-gold-v7-180.png", "/icons/seiko-collar-gold-v7-32.png"];
+const CACHE = "seiko-tailors-shell-v8";
+const SHELL = ["/", "/manifest.webmanifest?v=5", "/icons/seiko-collar-gold-v8.svg", "/icons/seiko-collar-gold-v8-192.png", "/icons/seiko-collar-gold-v8-512.png", "/icons/seiko-collar-gold-v8-180.png", "/icons/seiko-collar-gold-v8-32.png", "/icons/seiko-collar-gold-v8-maskable-512.png", "/icons/seiko-collar-gold-v8-maskable-1024.png"];
 
 self.addEventListener("install", event => {
   event.waitUntil(caches.open(CACHE).then(cache => cache.addAll(SHELL)).then(() => self.skipWaiting()));

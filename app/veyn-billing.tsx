@@ -1,4 +1,6 @@
 "use client";
+import { DismissibleMessage } from "./dismissible-message";
+
 import { uiStatusLabel } from "./lib/ui-copy";
 import { CloseIcon } from "./ui-icons";
 
@@ -133,7 +135,7 @@ export function VeynBilling({
 
     {!focusOrderId && <div className="panel veynToolbar"><label className="veynSearch"><span>Search</span><input value={query} onChange={event => setQuery(event.target.value)} placeholder="Institution, order no. or reference"/></label></div>}
     {focusOrderId && null}
-    {error && <div className="accessError" role="alert">{error}</div>}
+    {error && <DismissibleMessage className="accessError" role="alert">{error}</DismissibleMessage>}
 
     <div className="veynPipelineList">
       {loading ? <div className="panel veynEmptyState">Loading commercial records…</div> : visible.length === 0 ? <div className="panel veynEmptyState">No matching requirements.</div> : visible.map(record => <PipelineRow

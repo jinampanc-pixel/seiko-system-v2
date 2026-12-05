@@ -1,4 +1,6 @@
 "use client";
+import { addMessageDismissButton } from "./lib/dismiss-message";
+import { readLabelPrintOffset } from "./lib/label-print-alignment";
 
 import { readLabelStorage } from "./lib/label-storage";
 import { recordOutput, type OutputContext } from "./lib/output-activity";
@@ -101,17 +103,18 @@ function normalizedPrintedLabel(source: HTMLElement) {
   clone.querySelectorAll<HTMLElement>(".printedElement.element-text,.printedElement.element-field,.printedElement.element-sequence").forEach(element => { const logicalFont = Number.parseFloat(element.style.fontSize || "0"); if (!logicalFont) return; element.style.fontSize = `${logicalFont * MM_PER_PT}mm`; element.style.lineHeight = "1"; });
   return clone;
 }
-function showPrintNotice(message: string) { document.querySelector(".labelPrintNotice")?.remove(); const note = document.createElement("div"); note.className = "labelPrintNotice"; note.setAttribute("role", "status"); note.textContent = message; document.body.appendChild(note); window.setTimeout(() => note.remove(), 7000); }
+function showPrintNotice(message: string) { document.querySelector(".labelPrintNotice")?.remove(); const note = document.createElement("div"); note.className = "labelPrintNotice"; note.setAttribute("role", "status"); note.textContent = message; addMessageDismissButton(note); document.body.appendChild(note); window.setTimeout(() => note.remove(), 7000); }
 function removeNativePrintSurface() { document.documentElement.classList.remove("jinamLabelPrinting"); document.querySelector(".labelNativePrintRoot")?.remove(); document.querySelector("#jinam-label-native-print-style")?.remove(); }
-function buildPrintSurface(copies = 1) {
+function buildPrintSurface(copies = 1, testRow = false) {
   const sheet = document.querySelector<HTMLElement>(".labelDesignerPage .printSheet"); if (!sheet) { showPrintNotice("The calibrated label sheet is not ready. Try Print again."); return null; }
   removeNativePrintSurface();
-  const sourceLabels = [...sheet.querySelectorAll<HTMLElement>(".printedLabel")];
+  const allLabels = [...sheet.querySelectorAll<HTMLElement>(".printedLabel")];
+  const sourceLabels = testRow ? allLabels.slice(0, currentPreset().columns) : allLabels;
   const labels = sourceLabels.flatMap(label => Array.from({ length: copies }, () => normalizedPrintedLabel(label)));
   if (!labels.length) { showPrintNotice("No selected labels are available to print."); return null; }
   const preset = currentPreset(), pitch = preset.labelH + Math.max(0, preset.gapY || 0);
   const root = document.createElement("main"); root.className = "labelNativePrintRoot"; root.setAttribute("aria-label", "Calibrated Label Print Surface");
-  for (let index = 0; index < labels.length; index += preset.columns) { const row = document.createElement("section"); row.className = "labelNativePrintRow"; labels.slice(index, index + preset.columns).forEach(label => row.appendChild(label)); root.appendChild(row); }
+  for (let index = 0; index < labels.length; index += preset.columns) { const row = document.createElement("section"); row.className = "labelNativePrintRow"; row.style.transform = `translateX(${readLabelPrintOffset()}mm)`; labels.slice(index, index + preset.columns).forEach(label => row.appendChild(label)); root.appendChild(row); }
   const style = document.createElement("style"); style.id = "jinam-label-native-print-style";
   style.textContent = `
     @page{size:${preset.rollW}mm ${pitch}mm;margin:0}
@@ -134,7 +137,7 @@ function buildPrintSurface(copies = 1) {
   `;
   document.head.appendChild(style); return { root, preset, count: labels.length };
 }
-export async function labelOnlyPrint(copies = 1, context?:OutputContext) {
+export async function labelOnlyPrint(copies = 1, context?:OutputContext, options?: {testRow?: boolean}) {
   const page=document.querySelector<HTMLElement>(".labelDesignerPage[data-source-order-id]");
   const cached=readOrderCache(activeBusiness());
   let declared:Array<{id:string;version:string}>;
@@ -144,7 +147,7 @@ export async function labelOnlyPrint(copies = 1, context?:OutputContext) {
   if(sources.some(({snapshot,source})=>!source||snapshot.version!==source.updatedAt)){showPrintNotice("The source records changed. Reopen this label selection before printing.");return false;}
   try{for(const {source} of sources)await ensureOrderSheetFreshForOutput(source!);}catch(e){showPrintNotice("Printing the open copy. Shared verification is unavailable: "+(e as Error).message);}
 
-  const runtime = buildPrintSurface(copies); if (!runtime) return false;
+  const runtime = buildPrintSurface(copies, options?.testRow); if (!runtime) return false;
   document.body.appendChild(runtime.root);
   document.documentElement.classList.add("jinamLabelPrinting");
   let beforePrintSeen = false;
@@ -152,7 +155,7 @@ export async function labelOnlyPrint(copies = 1, context?:OutputContext) {
   const cleanup = () => { window.removeEventListener("beforeprint", before); removeNativePrintSurface(); };
   window.addEventListener("beforeprint", before, { once: true });
   window.addEventListener("afterprint", cleanup, { once: true });
-  try{if(context)await recordOutput(context,"print-requested",runtime.root.outerHTML);else for(const {source} of sources)await recordOutput({businessId:activeBusiness(),kind:"labels",id:source!.orderId,title:"Label Print Sheet"},"print-requested",runtime.root.outerHTML);}catch(e){showPrintNotice("Print recording remains pending: "+(e as Error).message);}
+  try{if(options?.testRow){/* Calibration is not a saved batch print. */}else if(context)await recordOutput(context,"print-requested",runtime.root.outerHTML);else for(const {source} of sources)await recordOutput({businessId:activeBusiness(),kind:"labels",id:source!.orderId,title:"Label Print Sheet"},"print-requested",runtime.root.outerHTML);}catch(e){showPrintNotice("Print recording remains pending: "+(e as Error).message);}
   window.print();
   window.setTimeout(() => {
     if (!beforePrintSeen && document.querySelector(".labelNativePrintRoot")) {

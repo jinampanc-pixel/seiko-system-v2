@@ -1,4 +1,5 @@
 "use client";
+import { DismissibleMessage } from "./dismissible-message";
 import { uiStatusLabel } from "./lib/ui-copy";
 
 import { useEffect, useState } from "react";
@@ -157,7 +158,7 @@ export function SeikoMethSync() {
       </header>
 
       <div className="seikoMethWorkspace">
-        {notice && <p className="seikoMethNotice" role="status">{notice}</p>}
+        {notice && <DismissibleMessage className="seikoMethNotice" role="status">{notice}</DismissibleMessage>}
 
         <section className="seikoMethPanel">
           <h2>SEIKO Legal Entity</h2>

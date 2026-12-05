@@ -1,4 +1,7 @@
 "use client";
+import { DismissibleMessage } from "./dismissible-message";
+import { LabelPrintAlignment } from "./label-print-alignment";
+import { readLabelPrintOffset } from "./lib/label-print-alignment";
 import {useDocumentSaveChoice} from "./document-save-choice";
 import {labelContentKey} from "./lib/document-content-key";
 import {useLabelSetName} from "./label-set-name";
@@ -463,6 +466,8 @@ export function PackingPersonLabelDesigner({ businessId, order: primaryOrder, so
   const [draftRules, setDraftRules] = useState(rules);
   const [draftPresentation, setDraftPresentation] = useState(packagePresentation);
   const [printReady, setPrintReady] = useState(false);
+  const [testPrint, setTestPrint] = useState(false);
+  const [printOffset, setPrintOffset] = useState(0);
   const [printBusy, setPrintBusy] = useState(false);
   const [notice, setNotice] = useState("");
   const [activeTaskId, setActiveTaskId] = useState(openedTask?.id || "");
@@ -478,8 +483,8 @@ export function PackingPersonLabelDesigner({ businessId, order: primaryOrder, so
   useEffect(() => { if(!referenceOnly)writeLabelStorage(packagePresentationKey(businessId, order.orderId), JSON.stringify(packagePresentation)); }, [businessId, order.orderId, packagePresentation, referenceOnly]);
   useEffect(() => { sessionStorage.removeItem(openTaskKey(businessId)); }, [businessId]);
   useEffect(() => {
-    const prepare = () => flushSync(() => setPrintReady(true));
-    const done = () => { setPrintReady(false); setPrintBusy(false); };
+    const prepare = () => flushSync(() => { setPrintOffset(readLabelPrintOffset()); setPrintReady(true); });
+    const done = () => { setPrintReady(false); setPrintBusy(false); setTestPrint(false); };
     window.addEventListener("beforeprint", prepare); window.addEventListener("afterprint", done);
     return () => { window.removeEventListener("beforeprint", prepare); window.removeEventListener("afterprint", done); };
   }, []);
@@ -514,13 +519,14 @@ export function PackingPersonLabelDesigner({ businessId, order: primaryOrder, so
     const layouts = JSON.parse(readLabelStorage(layoutKey(businessId)) || "[]") as SavedLayout[];
     writeLabelStorage(layoutKey(businessId), JSON.stringify([...layouts, layout])); setNotice("Layout queued for shared storage. Check the shared-save status before closing.");
   };
-  const print = async () => {
-    const direct=Boolean(activeTaskId&&sessionStorage.getItem('jinam:labels:direct-print-id')===activeTaskId);if(direct)sessionStorage.removeItem('jinam:labels:direct-print-id');
-    const choice=direct?'skip':await askSaveChoice('Label Set');if(choice==='cancel')return;
+  const print = async (testRow = false) => {
+    const direct=!testRow&&Boolean(activeTaskId&&sessionStorage.getItem('jinam:labels:direct-print-id')===activeTaskId);if(direct)sessionStorage.removeItem('jinam:labels:direct-print-id');
+    const choice=testRow||direct?'skip':await askSaveChoice('Label Set');if(choice==='cancel')return;
     let namedTask:SavedTask|undefined=direct?(JSON.parse(readLabelStorage(taskKey(businessId))||'[]') as SavedTask[]).find(task=>task.id===activeTaskId):undefined;
     try{if(choice==='save'){namedTask=await saveSet();if(!namedTask)return;}}catch(error){setNotice("Saving remains pending. Printing the open copy: "+(error as Error).message);}
     setPrintBusy(true);
     try{for (const source of sourceModel.sources) await ensureOrderSheetFreshForOutput(source);}catch(e){setNotice("Printing the open copy. Shared verification is unavailable: "+(e as Error).message);}
+    setTestPrint(testRow); setPrintOffset(readLabelPrintOffset());
     setPrintReady(true);
     await document.fonts.ready;
     await new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
@@ -548,8 +554,8 @@ export function PackingPersonLabelDesigner({ businessId, order: primaryOrder, so
       if (event.key.toLowerCase() === "y") { event.preventDefault(); redo(); }
     }
   }}>
-    {namingDialog}{saveChoiceDialog}<header className="physicalHeader"><div>{onBack && <button onClick={onBack} className="appBackControl">{backLabel || "← Back"}</button>}<small>ORDER {order.details.orderNo} · PACKING</small><h2>Packing Labels for {order.details.clientName}</h2><p>{referenceOnly?"Separate label list: sizes and quantities stay saved with this batch; live student records are unchanged.":"Choose a product combination, then arrange one label for every eligible person."}</p></div><div className="physicalActions"><button onClick={saveSet}>Save Label Set</button><button onClick={saveLayout}>Save Layout</button><button className="primary" disabled={!selectedRows.length || !items.length || printBusy} onClick={print}>{printBusy ? "Preparing…" : `Save and Print (${selectedRows.length})`}</button></div></header>
-    {notice && <p role="status">{notice}</p>}
+    {namingDialog}{saveChoiceDialog}<header className="physicalHeader"><div>{onBack && <button onClick={onBack} className="appBackControl">{backLabel || "← Back"}</button>}<small>ORDER {order.details.orderNo} · PACKING</small><h2>Packing Labels for {order.details.clientName}</h2><p>{referenceOnly?"Separate label list: sizes and quantities stay saved with this batch; live student records are unchanged.":"Choose a product combination, then arrange one label for every eligible person."}</p></div><div className="physicalActions"><LabelPrintAlignment onTest={()=>void print(true)}/><button onClick={saveSet}>Save Label Set</button><button onClick={saveLayout}>Save Layout</button><button className="primary" disabled={!selectedRows.length || !items.length || printBusy} onClick={()=>void print()}>{printBusy ? "Preparing…" : `Save and Print (${selectedRows.length})`}</button></div></header>
+    {notice && <DismissibleMessage role="status">{notice}</DismissibleMessage>}
     <section className="physicalInfo physicalPackageSummary"><div><h3>Information on the Label</h3><p>{items.map(item => item.label).join(" · ") || "No fields selected"}</p><small>{items.length} Fields · Choose What Appears and How It Is Named</small></div><button ref={infoButton} aria-label="Customize Label Information" onClick={() => { setDraftItems(items.map(item => ({ ...item }))); setInfoOpen(true); }}>Customize</button></section>
     <section className="physicalPackageSummary"><div><h3>Package Contents</h3><p>{order.products.filter(product => rules[product.id]?.included).map(product => product.name).join(" + ") || "No products selected"} · <b>{records.length} Eligible Labels</b></p><small>{packagePresentation.matchMode === "any" ? "Any selected product: one label per person, showing only products they ordered." : "All selected products: a person must have quantity greater than zero for every selected product."}</small></div><button ref={customizeRef} onClick={() => { setDraftRules(mergeRules(order, rules)); setDraftPresentation({ ...packagePresentation }); setPresentationOpen(true); }}>Customize</button></section>
     {!records.length && order.records.length > 0 && packagePresentation.matchMode !== "any" && <p role="status" className="physicalEmptySelection">No person has every selected product. In Package contents, choose “Any selected product” to include each person’s assigned items.</p>}
@@ -587,7 +593,7 @@ export function PackingPersonLabelDesigner({ businessId, order: primaryOrder, so
       <div className="packingPresentationRules">{order.products.filter(product => product.name.trim()).map(product => { const rule = draftRules[product.id] || defaultRule(order, product); const measurements = order.measurements.filter(item => item.appliesTo.includes(product.id) && item.name.trim()); const specs = product.specifications.filter(item => item.name.trim() && item.role !== "asset"); return <details key={product.id}><summary><b>{product.name} Formatting</b><span>{rule.alias || product.name}</span></summary><div className="packingRuleBody"><label><span>Printed Product Name</span><input value={rule.alias} onChange={event => updateRule(product.id, { alias: event.target.value })}/></label><label><span>Format</span><select value={rule.displayMode} onChange={event => updateRule(product.id, { displayMode: event.target.value as DisplayMode })}><option value="name_details">Name: Details</option><option value="name_space_details">Name Details</option><option value="details_only">Details Only</option><option value="name_only">Name Only</option></select></label><label><span>Primary Measurement</span><select value={rule.primaryMeasurementId} onChange={event => updateRule(product.id, { primaryMeasurementId: event.target.value })}><option value="">None</option>{measurements.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}</select></label><label className="packingCheck"><input type="checkbox" checked={rule.showQuantity} onChange={event => updateRule(product.id, { showQuantity: event.target.checked })}/><span>Show Quantity</span></label>{measurements.length > 0 && <div className="packingDetailRules"><b>Measurements</b>{measurements.map(measurement => <div className="packingMeasurementRow" key={measurement.id}><input aria-label={`${measurement.name} Printed Name`} value={rule.measurementAliases[measurement.id] || measurement.name} onChange={event => updateRule(product.id, { measurementAliases: { ...rule.measurementAliases, [measurement.id]: event.target.value } })}/><select aria-label={`${measurement.name} Display Rule`} value={rule.measurementModes[measurement.id] || "never"} onChange={event => updateRule(product.id, { measurementModes: { ...rule.measurementModes, [measurement.id]: event.target.value as ConditionalMode } })}><option value="never">Never</option><option value="when_present">When Present</option><option value="always">Always</option></select></div>)}</div>}{specs.length > 0 && <div className="packingDetailRules"><b>Attributes / Specifications</b>{specs.map(spec => <div className="packingMeasurementRow" key={spec.id}><input aria-label={`${spec.name} Printed Name`} value={rule.specificationAliases[spec.id] || spec.name} onChange={event => updateRule(product.id, { specificationAliases: { ...rule.specificationAliases, [spec.id]: event.target.value } })}/><select aria-label={`${spec.name} Display Rule`} value={rule.specificationModes[spec.id] || "never"} onChange={event => updateRule(product.id, { specificationModes: { ...rule.specificationModes, [spec.id]: event.target.value as ConditionalMode } })}><option value="never">Never</option><option value="when_present">When Present</option><option value="always">Always</option></select></div>)}</div>}</div></details>; })}</div>
       </div><footer><div aria-live="polite"><b>{predicted} Eligible Labels</b><small>{draftProducts.map(product => product.name).join(" + ") || "Choose at least one product"}</small></div><button onClick={closeDrawer}>Cancel</button><button className="primary" onClick={apply}>Apply</button></footer></div></div>}
     <style media="print">{physicalPageCss(PACKING_ROLL)}</style>
-    {printReady && <section className="physicalPrintSheet" aria-hidden="true" style={{ width: `${PACKING_ROLL.widthMm}mm` }}>{selectedRecords.map(record => <div className="physicalPrintedLabel" data-source-order-id={record.sourceOrderId} key={record.id} style={{ width: `${PACKING_OUTPUT.widthMm}mm`, height: `${PACKING_OUTPUT.heightMm}mm` }}><div className="physicalPrintedCanvas" style={{ width: PACKING_OUTPUT.widthMm * MM_PX, height: PACKING_OUTPUT.heightMm * MM_PX }}>{items.map(item => <div className="physicalPrintedItem" key={item.id} style={{ left: item.x * MM_PX, top: item.y * MM_PX, width: item.w * MM_PX, height: item.h * MM_PX }}>{renderItem(item, record)}</div>)}</div></div>)}</section>}
+    {printReady && <section className="physicalPrintSheet" aria-hidden="true" style={{ width: `${PACKING_ROLL.widthMm}mm`, transform: `translateX(${printOffset}mm)` }}>{(testPrint ? selectedRecords.slice(0,2) : selectedRecords).map(record => <div className="physicalPrintedLabel" data-source-order-id={record.sourceOrderId} key={record.id} style={{ width: `${PACKING_OUTPUT.widthMm}mm`, height: `${PACKING_OUTPUT.heightMm}mm` }}><div className="physicalPrintedCanvas" style={{ width: PACKING_OUTPUT.widthMm * MM_PX, height: PACKING_OUTPUT.heightMm * MM_PX }}>{items.map(item => <div className="physicalPrintedItem" key={item.id} style={{ left: item.x * MM_PX, top: item.y * MM_PX, width: item.w * MM_PX, height: item.h * MM_PX }}>{renderItem(item, record)}</div>)}</div></div>)}</section>}
   </div>;
 }
 

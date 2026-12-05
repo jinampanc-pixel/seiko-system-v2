@@ -1,4 +1,6 @@
 "use client";
+import { DismissibleMessage } from "./dismissible-message";
+
 import { useState } from "react";
 import { DEFAULT_HOME, homeStartingFocus, HOME_ACTIONS, QUICK_ACCESS, readHomeConfig, saveHomeConfig, type HomeConfig } from "./lib/home-preferences";
 export function HomePreferencesEditor(){
@@ -6,7 +8,7 @@ export function HomePreferencesEditor(){
  const update=(next:HomeConfig)=>{next={...next,defaultFocus:homeStartingFocus(next)};try{saveHomeConfig(next);setConfig(next);setError("");}catch{setError("Home preferences could not be saved on this device.");}};
  const reorder=<T extends string,>(list:T[],item:T,delta:number)=>{const next=[...list],at=next.indexOf(item),to=at+delta;if(at<0||to<0||to>=next.length)return list;[next[at],next[to]]=[next[to],next[at]];return next;};
  const actionOrder=[...config.actions,...HOME_ACTIONS.map(item=>item.id).filter(id=>!config.actions.includes(id))];
- return <section className="seikoHomeCustomizer" aria-label="Home Preferences"><h3>Home</h3>{error&&<p role="alert">{error}</p>}
+ return <section className="seikoHomeCustomizer" aria-label="Home Preferences"><h3>Home</h3>{error&&<DismissibleMessage role="alert">{error}</DismissibleMessage>}
  <div className="homePreferenceFields"><label>Starting Order View<select aria-label="Starting Order View" value={config.defaultFocus} onChange={e=>update({...config,defaultFocus:e.target.value as HomeConfig["defaultFocus"]})}>{(config.orderViews.all||!Object.values(config.orderViews).some(Boolean))&&<option value="all">All Orders Orders</option>}{config.orderViews.entries&&<option value="entries">Needs Person Entries</option>}{config.orderViews.due&&<option value="due">Delivery Due Within 7 Days</option>}</select></label><label>Orders Visible at Once<select aria-label="Orders Visible at Once" value={config.activeOrderPageSize} onChange={e=>update({...config,activeOrderPageSize:Number(e.target.value) as 5|10|20})}><option>5</option><option>10</option><option>20</option></select></label><label>Order Sort<select aria-label="Order Sort" value={config.sort} onChange={e=>update({...config,sort:e.target.value as HomeConfig["sort"]})}><option value="updated">Recently Updated</option><option value="delivery">Delivery Date</option><option value="client">Client Name</option></select></label></div>
  <fieldset><legend>Order View Buttons</legend><div className="seikoHomeOptionGrid">{([["all","All Orders"],["entries","Needs Entries"],["due","Due Soon"]] as const).map(([key,label])=><label key={key}><input type="checkbox" checked={config.orderViews[key]} onChange={e=>update({...config,orderViews:{...config.orderViews,[key]:e.target.checked}})}/>{label}</label>)}</div></fieldset>
  <fieldset><legend>Sections</legend><div className="seikoHomeOptionGrid">{([['actions','Quick Actions'],['quickAccess','Quick Access']] as const).map(([key,label])=><label key={key}><input type="checkbox" checked={config.sections[key]} onChange={e=>update({...config,sections:{...config.sections,[key]:e.target.checked}})}/>{label}</label>)}</div></fieldset>

@@ -1,4 +1,5 @@
 "use client";
+import { DismissibleMessage } from "./dismissible-message";
 import { CloseIcon, ChatIcon } from "./ui-icons";
 
 import { useEffect, useRef, useState, type FormEvent } from "react";
@@ -97,7 +98,7 @@ export function BusinessAssistant({ businessId, module, orderId, onOpenOrder }: 
         {busy && <p role="status">Working with Seiko’s records…</p>}
         {proposal && <section className="assistantProposal" aria-label="Review Proposed Changes"><h3>Review Before Saving</h3><p>These changes have not been saved.</p><Review value={proposal.review}/><div className="assistantActions"><button disabled={busy} onClick={() => decide(false)}>Discard</button><button disabled={busy} onClick={() => decide(true)}>Confirm and Save</button></div></section>}
         {savedOrder && <button onClick={() => { onOpenOrder(savedOrder); setOpen(false); }}>Open Saved Order {savedOrder.details.orderNo}</button>}
-        {notice && <p role="status" className="assistantNotice">{notice}</p>}<div ref={end}/>
+        {notice && <DismissibleMessage role="status" className="assistantNotice">{notice}</DismissibleMessage>}<div ref={end}/>
       </div>
       <form onSubmit={send}><label htmlFor="assistantMessage">Your Request</label><textarea id="assistantMessage" ref={field} value={input} onChange={event => setInput(event.target.value)} maxLength={16000} rows={3} placeholder="Speak or type in your own language…"/><div className="assistantCompose"><select aria-label="Voice Language" value={language} disabled={listening} onChange={event => setLanguage(event.target.value)}><option value="gu-IN">ગુજરાતી</option><option value="hi-IN">हिन्दी</option><option value="en-IN">English</option></select><button type="button" disabled={busy} aria-pressed={listening} onClick={microphone}>{listening ? "Stop Mic" : "Microphone"}</button><button disabled={busy || !enabled || !input.trim()} type="submit">Send</button></div></form>
     </section>}

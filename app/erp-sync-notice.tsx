@@ -61,7 +61,7 @@ export function ErpSyncNotice() {
 
   return <div className="erpConflictLayer">
     <section className="erpConflictDialog" role="alertdialog" aria-modal="true" aria-labelledby="erp-conflict-title" aria-describedby="erp-conflict-message">
-      <p className="eyebrow">SHARED ORDER CHANGED</p>
+      <button type="button" className="secondary" aria-label="Dismiss Message" onClick={()=>setConflict(null)} style={{float:"right"}}>×</button><p className="eyebrow">SHARED ORDER CHANGED</p>
       <h3 id="erp-conflict-title">Reload the Latest Order Before Continuing</h3>
       <p id="erp-conflict-message">{conflict.message}</p>
       <p>Your local version has been preserved as a recovery copy. JINAM has stopped automatically sending that conflicting copy to the shared database.</p>

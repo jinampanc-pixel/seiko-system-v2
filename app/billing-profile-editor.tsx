@@ -1,4 +1,6 @@
 "use client";
+import { DismissibleMessage } from "./dismissible-message";
+
 import { CloseIcon } from "./ui-icons";
 
 import { prepareBillingImage } from "./lib/browser-image";
@@ -25,7 +27,7 @@ export function BillingImageUpload({label,value,onChange,onBusyChange}:{label:st
     }catch(cause){setError(cause instanceof Error?cause.message:'The asset could not be uploaded.');}
     finally{setUploading(false);onBusyChange?.(false);}
   }
-  return <div className="billingAsset"><label>{label}<input disabled={uploading} type="file" accept="image/png,image/jpeg,image/webp,image/gif,image/bmp,image/svg+xml,.png,.jpg,.jpeg,.webp,.gif,.bmp,.svg" onChange={e=>{void upload(e.target.files?.[0]);e.target.value='';}}/></label>{uploading&&<p role="status">Preparing and uploading image…</p>}{value&&<><img src={value} alt={`${label} preview`}/><button type="button" disabled={uploading} className="secondary" onClick={()=>onChange("")}>Remove {label.toLowerCase()}</button></>}{error&&<p role="alert">{error}</p>}</div>;
+  return <div className="billingAsset"><label>{label}<input disabled={uploading} type="file" accept="image/png,image/jpeg,image/webp,image/gif,image/bmp,image/svg+xml,.png,.jpg,.jpeg,.webp,.gif,.bmp,.svg" onChange={e=>{void upload(e.target.files?.[0]);e.target.value='';}}/></label>{uploading&&<p role="status">Preparing and uploading image…</p>}{value&&<><img src={value} alt={`${label} preview`}/><button type="button" disabled={uploading} className="secondary" onClick={()=>onChange("")}>Remove {label.toLowerCase()}</button></>}{error&&<DismissibleMessage role="alert">{error}</DismissibleMessage>}</div>;
 }
 
 function Input({label,value,onChange,disabled=false}:{label:string;value:string;onChange:(v:string)=>void;disabled?:boolean}){return <label>{label}<input value={value} disabled={disabled} onChange={e=>onChange(e.target.value)}/></label>;}
@@ -48,5 +50,5 @@ export function BillingProfileEditor({state,onClose,onSaved}:{state:ProfileState
     <label className="billingFull">Invoice Terms<textarea rows={5} value={draft.invoiceTerms} onChange={e=>setDraft({...draft,invoiceTerms:e.target.value})}/></label><label className="billingFull">Quotation Terms<textarea rows={5} value={draft.quotationTerms} onChange={e=>setDraft({...draft,quotationTerms:e.target.value})}/></label>
     {state.isOwner&&<label className="billingFull">Billing-settings Managers (Email Addresses, One Per Line)<textarea value={managerText} onChange={e=>setManagerText(e.target.value)}/><small>Existing SEIKO members with financial-view access only. Managers may maintain payment assets and signatories; only the owner can change supplier GSTIN or this access list.</small></label>}
     {state.isOwner&&<label className="billingFull">Additional Users Allowed to Use Saved Signatures and Stamps<textarea value={signerText} onChange={e=>setSignerText(e.target.value)}/><small>One existing member email per line. Owner and billing-settings managers already have access.</small></label>}
-  </fieldset>{error&&<p role="alert" className="billingError">{error}</p>}<footer><button type="button" className="secondary" onClick={onClose} disabled={busy}>Cancel</button>{state.canManage&&<button type="submit" className="primary" disabled={busy||assetUploads>0}>{assetUploads?'Uploading…':busy?'Saving…':"Save Settings"}</button>}</footer></form></div>;
+  </fieldset>{error&&<DismissibleMessage role="alert" className="billingError">{error}</DismissibleMessage>}<footer><button type="button" className="secondary" onClick={onClose} disabled={busy}>Cancel</button>{state.canManage&&<button type="submit" className="primary" disabled={busy||assetUploads>0}>{assetUploads?'Uploading…':busy?'Saving…':"Save Settings"}</button>}</footer></form></div>;
 }

@@ -1,4 +1,6 @@
 "use client";
+import { DismissibleMessage } from "./dismissible-message";
+
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { readyDocument } from "./lib/document-pdf";
 import type { BillingCopies } from "./lib/seiko-billing-print";
@@ -117,7 +119,7 @@ export function DocumentViewer({ html, title, filename, copies, beforeOutput, ac
         {file && typeof navigator !== "undefined" && navigator.canShare?.({ files: [file] }) && <button className="secondary" type="button" onClick={() => void share()}>Share PDF</button>}
       </ActionMenu>}
     </div>
-    {error && <p role="alert">{error}</p>}{notice && <p role="status">{notice}</p>}
+    {error && <DismissibleMessage role="alert">{error}</DismissibleMessage>}{notice && <DismissibleMessage role="status">{notice}</DismissibleMessage>}
     <iframe ref={frame} title={title} srcDoc={busy?capturedHtml:html} onLoad={() => void load()}/>
   </div>;
 }

@@ -1,4 +1,6 @@
 "use client";
+import { DismissibleMessage } from "./dismissible-message";
+
 import { GarmentCatalog } from "./garment-catalog";
 import { learnCatalog } from "./lib/catalog-client";
 
@@ -160,7 +162,7 @@ export function SeikoPhase2() {
   return createPortal(<section className="seikoPhase2Surface" style={reviewingOrder?{display:"none"}:undefined} aria-label={`SEIKO ${view}`}>
     <header className="phase2BrandHeader"><button type="button" className="globalHomeLogo" aria-label="Go to Home" onClick={()=>window.dispatchEvent(new Event("seiko:home"))}><img src="/brands/seiko-logo-approved.webp" alt="SEIKO Tailors"/></button><button type="button" className="menuToggle" aria-label="Open Billing Navigation" onClick={()=>requestAppNavigation(()=>{setView(null);document.querySelector<HTMLButtonElement>('.app .topbar .menuToggle[aria-expanded="false"]')?.click();})}><span/><span/><span/></button></header><header className="seikoPhase2Head"><div><button type="button" className="secondary appBackControl" onClick={() => requestAppNavigation(()=>setView(null))}>← Back</button><h1>{view === "clients" ? "Client Library" : view === "products" ? "Catalog" : view === "templates" ? "Document Templates" : "Billing"}</h1></div></header>
     {view === "clients" && <SeikoClientDirectory legacyRecords={clients}/>} {/* shared client directory */}
-    {libraryError&&view==="products"&&<p role="alert">{libraryError}</p>}
+    {libraryError&&view==="products"&&<DismissibleMessage role="alert">{libraryError}</DismissibleMessage>}
     {view === "products" && <GarmentCatalog/>} {/* shared garment and set Catalog */}
     {view === "billing" && <SeikoBillingWorkspace suspended={reviewingOrder} key={billingRequestId} initialOrderId={billingOrderId} orders={orders} legacyDocuments={documents} legacyPayments={payments} initialAction={billingAction} onActionHandled={() => setBillingAction(null)}/>}
     {view === "templates" && <TemplateManager templates={templates} onChange={saveTemplates}/>} 

@@ -1,0 +1,7 @@
+.dismissibleMessage{position:relative;padding-right:44px!important;min-height:36px;overflow-wrap:anywhere}
+.dismissibleMessage .dismissMessageButton,.dismissibleNativeMessage .dismissMessageButton{position:absolute;right:4px;top:3px;display:grid;place-items:center;width:32px;min-width:32px;height:32px;min-height:32px;padding:0;border:0;border-radius:6px;background:transparent;color:#173c5e;font-size:25px;line-height:1;cursor:pointer}
+.dismissibleNativeMessage{padding-right:44px!important;min-height:36px}.labelSizeValidation.dismissibleNativeMessage{position:relative}
+.dismissibleNativeMessage .dismissMessageButton{color:inherit}
+.dismissibleMessage .dismissMessageButton:hover{background:#b78e3b26}
+.dismissibleMessage .dismissMessageButton:focus-visible{outline:3px solid #b78e3b;outline-offset:1px}
+@media print{.dismissibleMessage{display:none!important}}
