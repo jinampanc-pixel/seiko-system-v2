@@ -6,7 +6,7 @@ import { PendingDocuments } from './pending-documents';
 import { SavedOutputRecordDetails, useSavedOutputRecords } from './saved-output-record';
 import { retainPendingDocument, syncPendingDocuments, pendingDocuments, retryPendingDocument } from './lib/document-outbox';
 import { productionDocumentHtml, productionHandoffContent } from './lib/production-document';
-import { productionDemand, productionRemaining, type ProductionHandoff, type ProductionLedger, type ProductionOrder, type ProductionMemberSelection } from './lib/production-handoffs';
+import { productionDemand, type ProductionHandoff, type ProductionLedger, type ProductionOrder, type ProductionMemberSelection } from './lib/production-handoffs';
 import { uiStatusLabel } from './lib/ui-copy';
 
 type Choice={orderId:string;orderNo:string;client:string;products:string};
@@ -35,6 +35,8 @@ export function Production({businessId,canManage,initialOrderId,initialMembers,o
  const [openId,setOpenId]=useState(''),[localHandoff,setLocalHandoff]=useState<ProductionHandoff|null>(null);
  const [documentFromCreation,setDocumentFromCreation]=useState(false);
  const [handoffSearch,setHandoffSearch]=useState(''),[handoffStatus,setHandoffStatus]=useState('Active'),[handoffPage,setHandoffPage]=useState(1);
+ const [repeatOpen,setRepeatOpen]=useState(false),repeatDialog=useRef<HTMLDialogElement>(null);
+ useEffect(()=>{if(repeatOpen&&!repeatDialog.current?.open)repeatDialog.current?.showModal();},[repeatOpen]);
  const [revision,setRevision]=useState(0),[pendingProblem,setPendingProblem]=useState(''),[submitting,setSubmitting]=useState(false);
  const epoch=useRef(0),submission=useRef(false),alive=useRef(true);
  useEffect(()=>{alive.current=true;return()=>{alive.current=false;};},[]);
@@ -67,9 +69,10 @@ export function Production({businessId,canManage,initialOrderId,initialMembers,o
  const products=useMemo(()=>{
   const groups=new Map<string,typeof demand>();
   for(const row of demand){if(!selected.includes(row.orderId)||createBy==='product'&&row.product.toLocaleLowerCase()!==productFilter.toLocaleLowerCase())continue;groups.set(row.product,[...groups.get(row.product)||[],row]);}
-  return [...groups].map(([name,rows])=>({name,rows,quantity:rows.reduce((sum,row)=>sum+productionRemaining(shared.ledger,row),0),unresolved:rows.filter(row=>row.unresolved&&productionRemaining(shared.ledger,row)>0).length}));
- },[demand,selected,createBy,productFilter,shared.ledger]);
- const included=products.filter(product=>!excluded.includes(product.name)&&product.quantity>0);
+  return [...groups].map(([name,rows])=>({name,rows,quantity:rows.reduce((sum,row)=>sum+row.quantity,0),unresolved:rows.filter(row=>row.unresolved&&row.quantity>0).length}));
+ },[demand,selected,createBy,productFilter]);
+ const included=useMemo(()=>products.filter(product=>!excluded.includes(product.name)&&product.quantity>0),[products,excluded]);
+ const earlier=useMemo(()=>{const keys=new Set<string>(),people=new Map<string,Set<string>>();for(const product of included)for(const row of product.rows){keys.add(row.key);const identity=JSON.stringify([row.orderId,row.productId]),ids=people.get(identity)||new Set<string>();row.members.forEach(member=>ids.add(member.recordId));people.set(identity,ids);}return shared.ledger.handoffs.filter(h=>h.status!=='Cancelled'&&h.allocations.some(row=>keys.has(row.key)||(row.members||[]).some(member=>people.get(JSON.stringify([row.orderId,row.productId]))?.has(member.recordId))));},[included,shared.ledger]);
  const canCreate=!busy&&!submitting&&canManage&&included.length>0&&included.every(product=>!product.unresolved);
  const html=useMemo(()=>active?productionDocumentHtml(productionHandoffContent(active,businessId)):'',[active,businessId]);
  const duplicate=useRef<{id:string;number:string;name:string;status:string}|null>(null),duplicateVersion=useRef<number|null>(null);
@@ -77,10 +80,10 @@ export function Production({businessId,canManage,initialOrderId,initialMembers,o
  const submit=async(handoff:ProductionHandoff)=>{
   if(submission.current)return;submission.current=true;setSubmitting(true);setError('');
   try{
-   const release=handoff.purpose!=='reference';
+   // Saving a cutting document does not issue or reserve production work.
    const document=productionDocumentHtml(productionHandoffContent(handoff,businessId));
    const existing=duplicate.current;const id=existing?.id||handoff.id;
-   retainPendingDocument({id,businessId,kind:'production',title:handoff.name,html:document,body:{businessId,operation:existing&&existing.status!=='Draft'?'replace':'save',id,expectedVersion:duplicateVersion.current??shared.version,orderIds:[],release:existing&&existing.status!=='Draft'?false:release,handoff:{...handoff,id}}});
+   retainPendingDocument({id,businessId,kind:'production',title:handoff.name,html:document,body:{businessId,operation:existing&&existing.status!=='Draft'?'replace':'save',id,expectedVersion:duplicateVersion.current??shared.version,orderIds:[],release:false,handoff:{...handoff,id}}});
    // The durable local copy opens immediately; network saving never gates printing.
    setLocalHandoff({...handoff,id,number:existing?.number||handoff.number});setOpenId('');void syncPendingDocuments();return {businessId,kind:'production' as const,id,title:handoff.name};
   }catch(cause){setError((cause as Error).message);throw cause;}finally{submission.current=false;setSubmitting(false);}
@@ -88,7 +91,7 @@ export function Production({businessId,canManage,initialOrderId,initialMembers,o
  const create=()=>{
   if(!canCreate)return;
   setDocumentFromCreation(true);
-  const allocations=included.flatMap(product=>product.rows.filter(row=>!row.unresolved&&productionRemaining(shared.ledger,row)>0).map(row=>({...row,quantity:productionRemaining(shared.ledger,row),lay:'',stack:''})));
+  const allocations=included.flatMap(product=>product.rows.filter(row=>!row.unresolved&&row.quantity>0).map(row=>({...row,quantity:row.quantity,lay:'',stack:''})));
   const clients=[...new Set(allocations.map(row=>row.client))].join(' + ');
   duplicate.current=null;duplicateVersion.current=null;
   setLocalHandoff({id:crypto.randomUUID(),number:'New draft',name:(clients||'Production Handoff').slice(0,120),status:'Draft',purpose:'normal',reason:'',...(members?{sourceMembers:members}:{}),allocations,lays:[],events:[],history:[],createdAt:new Date().toISOString()});setOpenId('');
@@ -117,9 +120,10 @@ export function Production({businessId,canManage,initialOrderId,initialMembers,o
    {(shared.total||0)>10&&<div className="productionActions"><span>{shared.total} Orders · Page {page}</span><button type="button" className="secondary" disabled={busy||page<=1} onClick={()=>setPage(value=>value-1)}>Previous Orders</button><button type="button" className="secondary" disabled={busy||page*10>=(shared.total||0)} onClick={()=>setPage(value=>value+1)}>Next Orders</button></div>}
    </>}
    {selected.length>0&&<div className="productionSelectProducts"><h2>Select Products</h2>{busy?<p role="status">Loading Products…</p>:<><label className="productionSelectAll"><input type="checkbox" aria-label="Include All Products" checked={products.some(product=>product.quantity>0)&&products.filter(product=>product.quantity>0).every(product=>!excluded.includes(product.name))} onChange={event=>setExcluded(event.target.checked?[]:products.map(product=>product.name))}/>All Products</label><div className="productionProductTabs">{products.map(product=><label className="productionProductChoice" key={product.name}><input type="checkbox" aria-label={`Include Product ${product.name}`} disabled={!product.quantity||!canManage} checked={product.quantity>0&&!excluded.includes(product.name)} onChange={event=>setExcluded(current=>event.target.checked?current.filter(name=>name!==product.name):[...current,product.name])}/><span><b>{product.name}</b><small>{product.quantity} Pieces{product.unresolved?` · ${product.unresolved} Sizes Need Details`:''}</small><small>{[...new Set(product.rows.map(row=>row.specifications).filter(Boolean))].join(' / ')}</small></span></label>)}</div>{!products.length&&<p>No Products</p>}</>}
-    <button type="button" className="primary" disabled={!canCreate} onClick={create}>Create Handoff</button>
+    <button type="button" className="primary" disabled={!canCreate} onClick={()=>earlier.length?setRepeatOpen(true):create()}>Create Handoff</button>
    </div>}
   </section>}
+  {repeatOpen&&<dialog ref={repeatDialog} className="labelSetNameDialog documentSaveChoice productionRepeatDialog" aria-label="Create Handoff Again" onCancel={e=>{e.preventDefault();setRepeatOpen(false);}}><header><h2>Already In Earlier Handoffs</h2><button type="button" aria-label="Close Repeat Handoff" onClick={()=>setRepeatOpen(false)}>×</button></header><p>Selected garments already appear in {earlier.length} handoff{earlier.length===1?'':'s'}.</p><ul>{earlier.slice(0,5).map(h=><li key={h.id}>{h.number} · {h.name}</li>)}</ul>{earlier.length>5&&<p>+ {earlier.length-5} More</p>}<p>Create again using the current order quantities?</p><div><button type="button" className="secondary" onClick={()=>setRepeatOpen(false)}>Cancel</button><button type="button" className="primary" disabled={!canCreate} onClick={()=>{setRepeatOpen(false);create();}}>Create Again</button></div></dialog>}
   {active&&<><section className="productionDocumentView productionNoPrint" aria-label="Production Document">{pendingProblem&&<p role="alert" className="productionSaveError">{pendingProblem} <button type="button" onClick={()=>retryPendingDocument(active.id,businessId)}>Retry Save</button></p>}<DocumentViewer compactActions html={html} title="Production Handoff" filename={active.number==='New draft'?'production-handoff':active.number} activity={!localHandoff||pendingDocuments().some(row=>row.businessId===businessId&&row.id===active.id)?{businessId,kind:'production',id:active.id}:undefined} saveInApp={canManage&&(localHandoff||active.status==='Draft')?()=>submit(active):undefined} findDuplicate={findDuplicate}/></section><section className="productionPrintSheet" dangerouslySetInnerHTML={{__html:productionHandoffContent(active,businessId)}}/></>}
  </section>;
 }

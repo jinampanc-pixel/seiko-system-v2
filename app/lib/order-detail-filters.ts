@@ -36,6 +36,6 @@ export function matchingOrderDetails(order:SeikoOrder,filters:DetailFilter[],inc
   }
  }
  // Person-only filters also find people awaiting their garment assignment.
- const recordIds=new Set(garment.length||prices.length?rows.map(r=>r.recordId):order.records.filter(r=>person.every(f=>order.fields.some(field=>key('person',field.name)===f.field&&compare(r.values['field:'+field.id],f)))).map(r=>r.recordId));
+ const recordIds=new Set(garment.length||prices.length?rows.map(r=>r.recordId):order.records.filter(r=>everyField(person,f=>order.fields.some(field=>key('person',field.name)===f.field&&compare(r.values['field:'+field.id],f)))).map(r=>r.recordId));
  return {matches:!active.length||recordIds.size>0||rows.length>0,recordIds,rows,quantity:rows.reduce((n,r)=>n+r.quantity,0)};
 }
