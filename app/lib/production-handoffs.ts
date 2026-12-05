@@ -49,11 +49,11 @@ export function productionDemand(orders: ProductionOrder[],sourceGroups:Record<s
         const standardSize=order.commerce?.people[record.recordId]?.readySize?.trim();
         const expectedMeasurements=measurements.filter(m=>!m.requiredWhen?.conditions?.length||measurementRequired(m,record));
         const values = measurements.map(item => ({ name: item.name, value: text(record.values[`measurement:${item.id}:product:${product.id}`]), required: measurementRequired(item,record) }));
-        let unresolved = recordRuleIssues({...order,products:[product],measurements},record).length>0 || product.quantityMode!=="order_total"&&order.fields.some(f=>f.required&&!text(record.values["field:"+f.id])) || !Number.isSafeInteger(quantity) || quantity > 100000 || product.quantityMode !== 'order_total' && expectedMeasurements.length > 0 && !standardSize && (values.filter(item=>expectedMeasurements.some(m=>m.name===item.name)).every(item => !item.value) || values.some(item => item.required && !item.value));
+        let unresolved = recordRuleIssues({...order,products:[{...product,specifications:product.specifications.filter(spec=>spec.role!=='asset')}],measurements},record).length>0 || product.quantityMode!=="order_total"&&order.fields.some(f=>f.required&&!text(record.values["field:"+f.id])) || !Number.isSafeInteger(quantity) || quantity > 100000 || product.quantityMode !== 'order_total' && expectedMeasurements.length > 0 && !standardSize && (values.filter(item=>expectedMeasurements.some(m=>m.name===item.name)).every(item => !item.value) || values.some(item => item.required && !item.value));
         const specs = product.specifications.map(spec => {
           const value = /size/i.test(spec.name)&&standardSize?standardSize:specificationForRecord(spec,record);
-          if (spec.required && !text(value)) unresolved = true;
-          return { name: spec.name, role:spec.role, value: text(value) };
+          if (spec.role!=='asset' && spec.required && !text(value)) unresolved = true;
+          return { name: spec.name, role:spec.role, value: spec.role==='asset'&&!text(value)?'Pending':text(value) };
         });
         const variant = values.filter(item => item.value).map(item => `${item.name}: ${item.value}`).join(' / ') || (standardSize?`Standard size: ${standardSize}`:measurements.length ? 'Measurements not entered' : 'No measurements required');
         const cuttingSignature=specs.filter(item=>(item.role==='pattern'||item.role==='attribute')&&item.value).map(item=>`${item.name}: ${item.value}`).sort().join(' / ');
