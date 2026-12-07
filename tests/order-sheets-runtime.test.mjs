@@ -5,6 +5,24 @@ import path from 'node:path';
 import vm from 'node:vm';
 import ts from 'typescript';
 import {DatabaseSync} from 'node:sqlite';
+
+test('refresh physically moves legacy product columns with their data while retaining setup order and exact measurements',async()=>{
+ const r=runtime();try{
+  const o=structuredClone(r.order);o.products.push({id:'pant',name:'Track Pant',quantityMode:'same_for_all',defaultQuantity:2,specifications:[]});
+  o.measurements=[{id:'shirtLength',name:'Length',type:'number',requiredMode:'Optional',appliesTo:['shirt']},{id:'pantLength',name:'Length',type:'number',requiredMode:'Optional',appliesTo:['pant']},{id:'waist',name:'Waist',type:'number',shared:true,requiredMode:'Optional',appliesTo:['pant']}];
+  Object.assign(o.records[0].values,{'measurement:shirtLength:product:shirt':19,'measurement:pantLength:product:pant':26,'measurement:waist:shared':28});
+  r.sqlite.prepare('UPDATE erp_orders SET document_json=? WHERE id=?').run(JSON.stringify(o),o.orderId);
+  await r.connect();await r.post({operation:'create'});const p=r.people();
+  const identity=p.values[0].map((key,i)=>({key,i})).filter(c=>c.key.startsWith('_')||c.key.startsWith('field:')).map(c=>c.i);
+  const pant=p.values[0].map((key,i)=>({key,i})).filter(c=>c.key.includes(':pant')||c.key==='measurement:waist:shared').map(c=>c.i);
+  const indexes=[...identity,...pant,...p.values[0].map((_,i)=>i).filter(i=>!identity.includes(i)&&!pant.includes(i))];
+  p.values=p.values.map(row=>indexes.map(i=>row[i]??''));
+  assert.ok(p.values[0].indexOf('measurement:pantLength:product:pant')<p.values[0].indexOf('measurement:shirtLength:product:shirt'));
+  const refreshed=await r.post({operation:'refresh'});assert.equal(refreshed.status,200,JSON.stringify(refreshed));
+  assert.ok(p.values[0].indexOf('measurement:shirtLength:product:shirt')<p.values[0].indexOf('measurement:pantLength:product:pant'));
+  for(const [key,value] of Object.entries(o.records[0].values)){assert.equal(r.saved().records[0].values[key],value);assert.equal(p.values[3][p.values[0].indexOf(key)],value);}
+ }finally{r.sqlite.close();}
+});
 function runtime(){
  const sqlite=new DatabaseSync(':memory:');for(const f of fs.readdirSync('migrations').sort())sqlite.exec(fs.readFileSync('migrations/'+f,'utf8'));
  const order={orderId:'google-order',status:'Active',archived:false,updatedAt:'original',revisions:[],details:{orderNo:'GS-001',clientName:'Sample school'},fields:[{id:'name',name:'Name',type:'text',required:true,options:[]}],products:[{id:'shirt',name:'Shirt',quantityMode:'same_for_all',defaultQuantity:2,specifications:[]}],measurements:[],records:[{recordId:'original-person',personId:'P-0001',values:{'field:name':'Original student'}}]};

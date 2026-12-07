@@ -9,4 +9,11 @@ export function missingEntryGroups(order:SeikoOrder,values:Record<string,string|
 export function measurementEntryGrid(columns:SheetColumn[],groups:[string,string][]){const headings:string[]=[];const rows=groups.map(([id,label])=>{const seen=new Map<string,number>(),cells=new Map<string,SheetColumn>();for(const c of columns.filter(c=>c.groupId===id&&!c.id.endsWith(':assigned_qty'))){const n=(seen.get(c.label)||0)+1;seen.set(c.label,n);const key=c.label+(n>1?' ('+n+')':'');cells.set(key,c);if(!headings.includes(key))headings.push(key);}return {id,label,cells};});return {headings,rows};}
 
 /** Place a formerly shared column under its only remaining product without changing its stored key. */
-export function entryDisplayColumns(order:SeikoOrder,columns:SheetColumn[]):SheetColumn[]{return columns.flatMap(column=>{const m=order.measurements.find(m=>column.id.startsWith('measurement:'+m.id+':'));if(!m)return [column];const products=order.products.filter(p=>m.appliesTo.includes(p.id));if(!products.length)return [];if(m.shared&&products.length===1)return [{...column,groupId:'product:'+products[0].id,groupLabel:products[0].name}];if(m.shared)return [{...column,groupLabel:'Shared: '+products.map(p=>p.name).join(', ')}];return [column];});}
+export function entryDisplayColumns(order:SeikoOrder,columns:SheetColumn[]):SheetColumn[]{
+ const displayed=columns.flatMap(column=>{const m=order.measurements.find(m=>column.id.startsWith('measurement:'+m.id+':'));if(!m)return [column];const products=order.products.filter(p=>m.appliesTo.includes(p.id));if(!products.length)return [];if(m.shared&&products.length===1)return [{...column,groupId:'product:'+products[0].id,groupLabel:products[0].name}];if(m.shared)return [{...column,groupLabel:'Shared: '+products.map(p=>p.name).join(', ')}];return [column];});
+ // A shared measurement may be displayed under one product, but must never
+ // promote that product ahead of the order's configured garment sequence.
+ const groupIds=[...new Set([...displayed.filter(c=>!c.groupId.startsWith('product:')).map(c=>c.groupId),...order.products.map(p=>'product:'+p.id),...displayed.map(c=>c.groupId)])];
+ const ranks=new Map(groupIds.map((id,index)=>[id,index]));
+ return displayed.sort((a,b)=>ranks.get(a.groupId)!-ranks.get(b.groupId)!);
+}

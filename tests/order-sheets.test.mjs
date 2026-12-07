@@ -7,6 +7,20 @@ const modules={};function load(path){if(modules[path])return modules[path];const
 const model=load('app/lib/order-sheet-model.ts');
 function order(){return {orderId:'sheet-order',status:'Active',archived:false,updatedAt:'old',revisions:[],details:{orderNo:'SHEET-001',clientName:'Sample school'},fields:[{id:'name',name:'Name',type:'text',required:true,options:[]},{id:'gender',name:'Gender',type:'dropdown',options:['Boy','Girl']}],products:[{id:'shirt',name:'Shirt',quantityMode:'same_for_all',defaultQuantity:2,specifications:[]},{id:'pant',name:'Trousers',quantityMode:'same_for_all',defaultQuantity:2,specifications:[]}],measurements:[{id:'waist',name:'Waist',shared:true,type:'number',requiredMode:'Always',appliesTo:['pant']}],records:[{recordId:'one',personId:'P-0001',values:{'field:name':'Student A','field:gender':'Boy','measurement:waist:shared':28}},{recordId:'two',personId:'P-0002',values:{'field:name':'Student B','field:gender':'Girl','measurement:waist:shared':26}}]};}
 const table=o=>{const cols=model.orderSheetColumns(o);return [cols.map(c=>c.id),cols.map(c=>c.groupLabel),cols.map(c=>c.label),...model.orderSheetRows(o,cols)];};
+
+test('single-product shared waist cannot move trousers ahead of the setup product order',()=>{
+ const o=order();o.measurements.push({id:'shirt-length',name:'Length',type:'number',requiredMode:'Optional',appliesTo:['shirt']},{id:'pant-length',name:'Length',type:'number',requiredMode:'Optional',appliesTo:['pant']});
+ o.records.forEach(r=>Object.assign(r.values,{'measurement:shirt-length:product:shirt':19,'measurement:pant-length:product:pant':26}));
+ const original=JSON.stringify(o),cols=model.orderSheetColumns(o);
+ assert.deepEqual([...new Set(cols.filter(c=>c.groupId.startsWith('product:')).map(c=>c.groupId))],['product:shirt','product:pant']);
+ const t=table(o),reversedIndexes=[...t[0].keys()].sort((a,b)=>(cols[a].groupId==='product:pant'?0:1)-(cols[b].groupId==='product:pant'?0:1));
+ // The stable identity columns stay first; all remaining columns may arrive in a historic order.
+ const indexes=[0,1,...reversedIndexes.filter(i=>i!==0&&i!==1)],historic=t.map(row=>indexes.map(i=>row[i]));
+ const imported=model.readOrderSheet(o,historic,()=> 'new').order;
+ for(const r of imported.records){assert.equal(r.values['measurement:shirt-length:product:shirt'],19);assert.equal(r.values['measurement:pant-length:product:pant'],26);assert.equal(r.values['measurement:waist:shared'],o.records.find(p=>p.recordId===r.recordId).values['measurement:waist:shared']);}
+ o.products.reverse();assert.deepEqual([...new Set(model.orderSheetColumns(o).filter(c=>c.groupId.startsWith('product:')).map(c=>c.groupId))],['product:pant','product:shirt']);
+ o.products.reverse();assert.equal(JSON.stringify(o),original,'rendering and import must not relabel or swap stored values');
+});
 test('saved-person summaries preserve combined/shared measurements and exact zero exceptions without editing data',()=>{
  const summary=load('app/lib/order-person-summary.ts'),o=order();o.measurements.push({id:'length',name:'Length',type:'text',requiredMode:'Optional',appliesTo:['shirt']});o.records[0].values['measurement:length:product:shirt']='36/34';o.records[0].values['product:shirt:assigned_qty']=1;
  const before=JSON.stringify(o),rows=summary.personGarmentSummary(o,o.records[0]);assert.equal(rows.find(row=>row.id==='shirt').measurements,'Length: 36/34');assert.equal(rows.find(row=>row.id==='pant').measurements,'Waist: 28');assert.equal(rows.find(row=>row.id==='shirt').quantity,1);assert.equal(JSON.stringify(o),before);
