@@ -13,7 +13,11 @@ export function entryDisplayColumns(order:SeikoOrder,columns:SheetColumn[]):Shee
  const displayed=columns.flatMap(column=>{const m=order.measurements.find(m=>column.id.startsWith('measurement:'+m.id+':'));if(!m)return [column];const products=order.products.filter(p=>m.appliesTo.includes(p.id));if(!products.length)return [];if(m.shared&&products.length===1)return [{...column,groupId:'product:'+products[0].id,groupLabel:products[0].name}];if(m.shared)return [{...column,groupLabel:'Shared: '+products.map(p=>p.name).join(', ')}];return [column];});
  // A shared measurement may be displayed under one product, but must never
  // promote that product ahead of the order's configured garment sequence.
- const groupIds=[...new Set([...displayed.filter(c=>!c.groupId.startsWith('product:')).map(c=>c.groupId),...order.products.map(p=>'product:'+p.id),...displayed.map(c=>c.groupId)])];
+ const originalGroups=[...new Set(displayed.map(c=>c.groupId))],productRanks=new Map(order.products.map((p,index)=>['product:'+p.id,index]));
+ const products=originalGroups.filter(id=>id.startsWith('product:')).sort((a,b)=>(productRanks.get(a)??order.products.length)-(productRanks.get(b)??order.products.length));
+ let productIndex=0;
+ // Keep genuinely shared/body-field groups in their existing keyboard positions.
+ const groupIds=originalGroups.map(id=>id.startsWith('product:')?products[productIndex++]:id);
  const ranks=new Map(groupIds.map((id,index)=>[id,index]));
  return displayed.sort((a,b)=>ranks.get(a.groupId)!-ranks.get(b.groupId)!);
 }

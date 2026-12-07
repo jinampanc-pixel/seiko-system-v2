@@ -21,6 +21,16 @@ test('single-product shared waist cannot move trousers ahead of the setup produc
  o.products.reverse();assert.deepEqual([...new Set(model.orderSheetColumns(o).filter(c=>c.groupId.startsWith('product:')).map(c=>c.groupId))],['product:pant','product:shirt']);
  o.products.reverse();assert.equal(JSON.stringify(o),original,'rendering and import must not relabel or swap stored values');
 });
+
+test('truly shared measurements keep their existing keyboard position while product groups follow setup',()=>{
+ const o=order();o.measurements[0].appliesTo=['shirt','pant'];
+ o.measurements.push({id:'shirt-length',name:'Length',type:'number',appliesTo:['shirt']},{id:'pant-length',name:'Length',type:'number',appliesTo:['pant']});
+ const grid=load('app/lib/measurement-entry-grid.ts'),columns=[{id:'field:name',label:'Name',groupId:'record',groupLabel:'Person'},{id:'measurement:shirt-length:product:shirt',label:'Length',groupId:'product:shirt',groupLabel:'Shirt'},{id:'measurement:waist:shared',label:'Waist',groupId:'shared',groupLabel:'Shared'},{id:'measurement:pant-length:product:pant',label:'Length',groupId:'product:pant',groupLabel:'Trousers'}];
+ const before=JSON.stringify(columns),displayed=grid.entryDisplayColumns(o,columns);
+ assert.deepEqual(Array.from(displayed,c=>c.id),columns.map(c=>c.id),'a shared waist must not become the first measurement reached by Enter');
+ o.products.reverse();assert.deepEqual(Array.from(grid.entryDisplayColumns(o,columns),c=>c.groupId),['record','product:pant','shared','product:shirt']);
+ assert.equal(JSON.stringify(columns),before);
+});
 test('saved-person summaries preserve combined/shared measurements and exact zero exceptions without editing data',()=>{
  const summary=load('app/lib/order-person-summary.ts'),o=order();o.measurements.push({id:'length',name:'Length',type:'text',requiredMode:'Optional',appliesTo:['shirt']});o.records[0].values['measurement:length:product:shirt']='36/34';o.records[0].values['product:shirt:assigned_qty']=1;
  const before=JSON.stringify(o),rows=summary.personGarmentSummary(o,o.records[0]);assert.equal(rows.find(row=>row.id==='shirt').measurements,'Length: 36/34');assert.equal(rows.find(row=>row.id==='pant').measurements,'Waist: 28');assert.equal(rows.find(row=>row.id==='shirt').quantity,1);assert.equal(JSON.stringify(o),before);
