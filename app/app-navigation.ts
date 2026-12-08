@@ -2,11 +2,22 @@
 import { useCallback, useContext, useEffect, useReducer } from 'react';
 import { NavigationActive } from './retained-screen';
 import type { Module } from './lib/foundation';
+import {appConfirm} from './app-confirm';
 let navigationDepth=0;
-export function requestAppNavigation(action:()=>void){if(navigationDepth||typeof window==='undefined'){action();return;}if(!window.dispatchEvent(new Event('jinam:before-navigation',{cancelable:true})))return;navigationDepth++;try{action();}finally{navigationDepth--;}}
+let navigationPending=false;
+export function appNavigationApproved(){return navigationDepth>0;}
+export function requestAppNavigation(action:()=>void){
+ if(navigationDepth||typeof window==='undefined'){action();return;}
+ if(navigationPending)return;
+ const messages:string[]=[];
+ const allowed=window.dispatchEvent(new CustomEvent('jinam:before-navigation',{cancelable:true,detail:{messages}}));
+ const run=()=>{navigationDepth++;try{action();}finally{navigationDepth--;}};
+ if(allowed){run();return;}
+ if(messages.length){navigationPending=true;void appConfirm([...new Set(messages)].join('\n')).then(yes=>{navigationPending=false;if(yes)run();}).finally(()=>{navigationPending=false;});}
+}
 export function useUnsavedNavigation(dirty:boolean,message='Leave without saving these changes?'){
  const active=useContext(NavigationActive);
- useEffect(()=>{if(!dirty||!active)return;const leave=(event:Event)=>{if(event.defaultPrevented||!window.confirm(message))event.preventDefault();};const unload=(event:BeforeUnloadEvent)=>{event.preventDefault();event.returnValue='';};window.addEventListener('jinam:before-navigation',leave);window.addEventListener('beforeunload',unload);return()=>{window.removeEventListener('jinam:before-navigation',leave);window.removeEventListener('beforeunload',unload);};},[dirty,message,active]);
+ useEffect(()=>{if(!dirty||!active)return;const leave=(event:Event)=>{event.preventDefault();(event as CustomEvent<{messages?:string[]}>).detail?.messages?.push(message);};const unload=(event:BeforeUnloadEvent)=>{event.preventDefault();event.returnValue='';};window.addEventListener('jinam:before-navigation',leave);window.addEventListener('beforeunload',unload);return()=>{window.removeEventListener('jinam:before-navigation',leave);window.removeEventListener('beforeunload',unload);};},[dirty,message,active]);
 }
 type State={current:Module;history:Module[]};
 export function moduleNavigation(state:State,action:{type:'open'|'back'|'reset'|'replace';module?:Module}):State{

@@ -72,7 +72,7 @@ test("Home metrics switch one configurable operational list and status changes d
 test("workspace row and column operations are state-backed and page size is truly editable", () => {
   assert.match(enhancements, /<WorkspaceRowMenu \/>/);
   assert.match(enhancements, /<WorkspaceStructureInteractions \/>/);
-  assert.match(enhancements, /<SeikoCloseConfirm \/>/);
+  assert.match(orders, /appConfirm/);
   assert.match(rowMenu, /workspaceRowMenuTrigger/);
   assert.match(rowMenu, /Put on hold/i);
   assert.match(rowMenu, /Delete row/i);
@@ -250,10 +250,10 @@ test("label elements can be replaced, moved and resized without redundant arrow 
   assert.doesNotMatch(labelDesigner, />↑<\/button>/);
   assert.doesNotMatch(labelDesigner, />↓<\/button>/);
   assert.match(labelDesigner, /<span>Information<\/span><select value=\{selected\.field/);
-  assert.match(labelDesigner, /<span>X mm<\/span>/);
-  assert.match(labelDesigner, /<span>Y mm<\/span>/);
-  assert.match(labelDesigner, /<span>Width mm<\/span>/);
-  assert.match(labelDesigner, /<span>Height mm<\/span>/);
+  assert.doesNotMatch(labelDesigner, /labelGeometryFields|<span>Font Size<\/span>/);
+  const canvas=read('app/physical-label-canvas.tsx');
+  assert.match(canvas,/physicalHandle/);
+  assert.doesNotMatch(canvas,/physicalElementControls|Font \(Pt\)/);
   assert.match(labelDesigner, /const arranged = advanced \? items : arrangeLabelItems\(items, preset\)/);
   assert.match(labelDesigner, /data-record-preview=/);
   assert.match(finalUx, /record:hover::after/);

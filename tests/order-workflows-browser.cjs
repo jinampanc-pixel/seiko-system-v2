@@ -1,3 +1,4 @@
+const answerAppPrompt=async(page,value)=>{const dialog=page.getByRole('dialog',{name:'Enter Details',exact:true});await dialog.getByRole('textbox',{name:'Value',exact:true}).fill(value);await dialog.getByRole('button',{name:'Continue',exact:true}).click();};
 const uiLabel=require("./ui-label.cjs");
 const assert = require('node:assert/strict');
 
@@ -92,7 +93,7 @@ module.exports = async ({ page, browser, sqlite, order, seed, navigate, base, or
     assert.equal(await cell.inputValue(), 'Unsaved failure fixture');
     assert.equal(await page.locator('.orderSaveConfirmation').count(), 0, 'Failed saves never show success');
     assert.equal(read(order.orderId).details.contactPerson, 'Persisted through Save and Close');
-        const leave=page.waitForEvent('dialog').then(d=>d.accept());await page.getByRole('button', { name: uiLabel('← Back', true), exact: true }).first().click();await leave;
+        const leave=()=>page.getByRole('dialog',{name:'Confirm Action',exact:true}).getByRole('button',{name:'Continue',exact:true}).click();await page.getByRole('button', { name: uiLabel('← Back', true), exact: true }).first().click();await leave();
     await row('SMOKE-001').waitFor();
   }
   await page.unroute('**/api/erp/orders');
@@ -190,13 +191,12 @@ module.exports = async ({ page, browser, sqlite, order, seed, navigate, base, or
   assert.equal(read(order.orderId).archived, false);
   await page.reload(); await navigate('Orders');
   await page.setViewportSize({ width: 900, height: 500 });
-  page.once('dialog', dialog => dialog.accept('SMOKE-001'));
-  await action('SMOKE-001', 'Delete order');
+  await action('SMOKE-001', 'Delete order');await answerAppPrompt(page,'SMOKE-001');
   await page.getByRole('alert').filter({ hasText: 'financial documents or payments' }).waitFor();
   assert.equal(read(order.orderId).deletedAt, undefined);
-  page.once('dialog', dialog => dialog.accept('wrong-number')); await action('DELETE-003', 'Delete order');
+  await action('DELETE-003', 'Delete order');await answerAppPrompt(page,'wrong-number');
   await page.getByRole('alert').filter({ hasText: 'exact order number' }).waitFor();
-  page.once('dialog', dialog => dialog.accept('DELETE-003')); await action('DELETE-003', 'Delete order');
+  await action('DELETE-003', 'Delete order');await answerAppPrompt(page,'DELETE-003');
   await row('DELETE-003').waitFor({ state: 'detached' });
   assert.ok(read(disposable.orderId).deletedAt);
   assert.equal(sqlite.prepare("SELECT COUNT(*) AS n FROM erp_audit_events WHERE entity_id = ? AND json_extract(snapshot_json,'$.deletedAt') IS NOT NULL").get(disposable.orderId).n, 1);

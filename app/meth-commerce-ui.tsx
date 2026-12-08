@@ -1,4 +1,5 @@
 "use client";
+import {appNotice,appPrompt} from "./app-confirm";
 import { uiStatusLabel } from "./lib/ui-copy";
 
 import { useMemo, useState } from "react";
@@ -65,10 +66,10 @@ export function MethProductionSurface() {
   const [rates] = useState(() => read<ManufacturingRate[]>(methStoreKey("rates"), []));
   const [handoffs, setHandoffs] = useState(() => read<ProductionHandoff[]>(methStoreKey("handoffs"), []));
   const shortages = useMemo(() => orders.flatMap(order => order.lines.filter(line => line.productionRequired > 0 && !line.seikoHandoffIds.length).map(line => ({ order, line }))), [orders]);
-  const create = (order: MethChannelOrder, line: MethChannelOrder["lines"][number]) => {
+  const create = async (order: MethChannelOrder, line: MethChannelOrder["lines"][number]) => {
     const mapping = mappings.find(item => item.active && item.methSku === line.methSku);
     const rate = activeRateForSku(rates, line.methSku);
-    if (!mapping || !rate) { alert("Add an active SKU mapping and SEIKO manufacturing rate first."); return; }
+    if (!mapping || !rate) { await appNotice("Add an active SKU mapping and SEIKO manufacturing rate first."); return; }
     const handoff = createProductionHandoff(order, line, mapping, rate);
     const nextHandoffs = [handoff, ...handoffs]; setHandoffs(nextHandoffs); write(methStoreKey("handoffs"), nextHandoffs);
     const nextOrders = orders.map(item => item.id === order.id ? { ...item, fulfilmentStatus: "awaiting_production" as const, lines: item.lines.map(existing => existing.id === line.id ? { ...existing, seikoHandoffIds: [...existing.seikoHandoffIds, handoff.id] } : existing), updatedAt: new Date().toISOString() } : item);
@@ -80,8 +81,8 @@ export function MethProductionSurface() {
 export function MethFinanceSurface() {
   const [transactions, setTransactions] = useState(() => read<IntercompanyTransaction[]>(intercompanyStoreKey("transactions"), []));
   const [payments, setPayments] = useState(() => read<IntercompanyPayment[]>(intercompanyStoreKey("payments"), []));
-  const addPayment = (transaction: IntercompanyTransaction) => {
-    const amount = Number(prompt(`Payment amount to SEIKO. Outstanding ${money(transaction.outstandingAmount)}`, String(transaction.outstandingAmount)) || 0); if (amount <= 0) return;
+  const addPayment = async (transaction: IntercompanyTransaction) => {
+    const amount = Number(await appPrompt(`Payment amount to SEIKO. Outstanding ${money(transaction.outstandingAmount)}`, String(transaction.outstandingAmount)) || 0); if (amount <= 0) return;
     const payment: IntercompanyPayment = { id: crypto.randomUUID(), transactionId: transaction.id, amount: Math.min(amount, transaction.outstandingAmount), paidAt: new Date().toISOString(), mode: "bank", reference: "", createdAt: new Date().toISOString() };
     const nextPayments = [payment, ...payments]; setPayments(nextPayments); write(intercompanyStoreKey("payments"), nextPayments);
     const nextTransactions = transactions.map(item => item.id === transaction.id ? settleIntercompanyTransaction(item, nextPayments) : item); setTransactions(nextTransactions); write(intercompanyStoreKey("transactions"), nextTransactions);
@@ -94,8 +95,8 @@ export function MethCommerceSettings() {
   const [mappings, setMappings] = useState(() => read<SkuMapping[]>(methStoreKey("sku-mappings"), []));
   const [rates, setRates] = useState(() => read<ManufacturingRate[]>(methStoreKey("rates"), []));
   const [profile, setProfile] = useState<BusinessLegalProfile>(() => read(legalProfileStoreKey("meth"), { businessId: "meth", legalName: "", gstin: "", registeredAddress: "", stateCode: "", bankName: "", bankAccountName: "", bankAccountNumber: "", ifsc: "", invoicePrefix: "MTH", gstRegistered: false, updatedAt: new Date().toISOString() }));
-  const addMapping = () => { const methSku = prompt("MeTh SKU"); if (!methSku) return; const seikoProductionSku = prompt("Matching SEIKO production SKU"); if (!seikoProductionSku) return; const next = [{ id: crypto.randomUUID(), methSku, productName: prompt("Product Name") || methSku, shopifyVariantId: "", amazonSellerSku: "", amazonAsin: "", seikoProductionSku, active: true, updatedAt: new Date().toISOString() }, ...mappings]; setMappings(next); write(methStoreKey("sku-mappings"), next); };
-  const addRate = () => { const methSku = prompt("MeTh SKU"); if (!methSku) return; const rate = Number(prompt("SEIKO manufacturing rate per unit") || 0); if (rate <= 0) return; const mapping = mappings.find(item => item.methSku === methSku); if (!mapping) { alert("Create SKU mapping first."); return; } const taxRate = Number(prompt("GST rate % on SEIKO invoice", "0") || 0); const sameSkuRates = rates.filter(item => item.methSku === methSku); const next = [{ id: crypto.randomUUID(), methSku, seikoProductionSku: mapping.seikoProductionSku, rate, taxRate, unit: "pc", effectiveFrom: new Date().toISOString().slice(0,10), version: Math.max(0, ...sameSkuRates.map(item => item.version)) + 1, active: true }, ...rates]; setRates(next); write(methStoreKey("rates"), next); };
+  const addMapping = async () => { const methSku = await appPrompt("MeTh SKU"); if (!methSku) return; const seikoProductionSku = await appPrompt("Matching SEIKO production SKU"); if (!seikoProductionSku) return; const next = [{ id: crypto.randomUUID(), methSku, productName: await appPrompt("Product Name") || methSku, shopifyVariantId: "", amazonSellerSku: "", amazonAsin: "", seikoProductionSku, active: true, updatedAt: new Date().toISOString() }, ...mappings]; setMappings(next); write(methStoreKey("sku-mappings"), next); };
+  const addRate = async () => { const methSku = await appPrompt("MeTh SKU"); if (!methSku) return; const rate = Number(await appPrompt("SEIKO manufacturing rate per unit") || 0); if (rate <= 0) return; const mapping = mappings.find(item => item.methSku === methSku); if (!mapping) { await appNotice("Create SKU mapping first."); return; } const taxRate = Number(await appPrompt("GST rate % on SEIKO invoice", "0") || 0); const sameSkuRates = rates.filter(item => item.methSku === methSku); const next = [{ id: crypto.randomUUID(), methSku, seikoProductionSku: mapping.seikoProductionSku, rate, taxRate, unit: "pc", effectiveFrom: new Date().toISOString().slice(0,10), version: Math.max(0, ...sameSkuRates.map(item => item.version)) + 1, active: true }, ...rates]; setRates(next); write(methStoreKey("rates"), next); };
   const saveProfile = (next: BusinessLegalProfile) => { setProfile(next); write(legalProfileStoreKey("meth"), next); };
   return <><section className="jinamSettingsCard"><h2>Legal Entity</h2><div className="phase2EditorGrid"><label>Legal Name<input value={profile.legalName} onChange={event => saveProfile({ ...profile, legalName: event.target.value, updatedAt: new Date().toISOString() })}/></label><label>GSTIN<input value={profile.gstin} onChange={event => saveProfile({ ...profile, gstin: event.target.value, gstRegistered: Boolean(event.target.value), updatedAt: new Date().toISOString() })}/></label><label>Registered Address<input value={profile.registeredAddress} onChange={event => saveProfile({ ...profile, registeredAddress: event.target.value, updatedAt: new Date().toISOString() })}/></label><label>State Code<input value={profile.stateCode} onChange={event => saveProfile({ ...profile, stateCode: event.target.value, updatedAt: new Date().toISOString() })}/></label></div></section><section className="jinamSettingsCard"><h2>SKU Mapping</h2><button className="primary" onClick={addMapping}>Add SKU Mapping</button>{mappings.map(item => <div className="jinamDashboardRow" key={item.id}><strong>{item.methSku}</strong><span>SEIKO {item.seikoProductionSku}</span></div>)}</section><section className="jinamSettingsCard"><h2>SEIKO Manufacturing Rates</h2><button className="primary" onClick={addRate}>Add Rate</button>{rates.map(item => <div className="jinamDashboardRow" key={item.id}><strong>{item.methSku} · {money(item.rate)}</strong><span>V{item.version} · GST {item.taxRate}% · From {item.effectiveFrom}</span></div>)}</section><section className="jinamSettingsCard"><h2>Channel Integrations</h2></section></>;
 }

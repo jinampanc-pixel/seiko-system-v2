@@ -1,4 +1,5 @@
 "use client";
+import {appConfirm} from "./app-confirm";
 import { DismissibleMessage } from "./dismissible-message";
 
 import { useEffect, useMemo, useRef, useState } from 'react';
@@ -99,7 +100,7 @@ export function Production({businessId,canManage,initialOrderId,initialMembers,o
   setLocalHandoff({id:crypto.randomUUID(),number:'New draft',name:(clients||'Production Handoff').slice(0,120),status:'Draft',purpose:'normal',reason:'',...(members?{sourceMembers:members}:{}),allocations,lays:[],events:[],history:[],createdAt:new Date().toISOString()});setOpenId('');
  };
  const fileAction=async(item:Summary,operation:string)=>{
-  if(operation==='delete'&&!window.confirm('Move this handoff to Trash? Its production quantities and history remain preserved.'))return;
+  if(operation==='delete'&&!await appConfirm('Move this handoff to Trash? Its production quantities and history remain preserved.'))return;
   setBusy(true);setError('');try{await requestProduction(businessId,{operation,id:item.id,expectedVersion:shared.version});setRevision(value=>value+1);}catch(cause){setError((cause as Error).message);setBusy(false);}
  };
  const changeSelection=(id:string,checked:boolean)=>{setBusy(true);setSelected(current=>checked?[...new Set([...current,id])]:current.filter(value=>value!==id));};

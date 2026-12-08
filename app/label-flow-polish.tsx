@@ -137,7 +137,8 @@ function enhanceLabelLauncher() {
 
     const library = page.querySelector<HTMLElement>(".labelBatchModule");
     const libraryHeading = library?.querySelector<HTMLElement>(".labelBatchModuleHead h3");
-    if (libraryHeading && (libraryHeading.textContent || "").toLowerCase() !== "saved labels") libraryHeading.textContent = "Saved Labels";
+    const libraryTitle=library?.dataset.labelListKind==="print"?"Print Records":"Saved Label Sets";
+    if(libraryHeading&&libraryHeading.textContent!==libraryTitle)libraryHeading.textContent=libraryTitle;
     const libraryFilter = library?.querySelector<HTMLSelectElement>('select[aria-label="Filter label batches" i]');
     if (libraryFilter) {
       ensurePurposeOption(libraryFilter, "inventory", "Inventory");

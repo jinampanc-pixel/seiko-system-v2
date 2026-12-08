@@ -1,4 +1,5 @@
 "use client";
+import {appPrompt,appNotice} from "./app-confirm";
 import { visibleOrderStatus } from "./lib/order-workflow";
 import { useAccess } from "./access-control";
 import { useOrderTrackingStatuses } from "./lib/order-tracking-client";
@@ -172,6 +173,6 @@ function HomeOrderDetails({order}:{order:SeikoOrder}){
 }
 function HomeOrderActions({order}:{order:SeikoOrder}){
  const {membership,can}=useAccess(),[busy,setBusy]=useState(false),[handover,setHandover]=useState(false);
- async function mutate(operation:'archive'|'delete'){if(busy)return;let confirmOrderNo='';if(operation==='delete'){const entered=window.prompt(`Type ${order.details.orderNo} to permanently delete this order. Orders with financial records must be archived instead.`);if(entered===null)return;confirmOrderNo=entered;}setBusy(true);try{await changeSharedOrder('seiko',order.orderId,operation==='archive'?{operation,archived:!order.archived}:{operation,confirmOrderNo});}catch(cause){window.alert((cause as Error).message);}finally{setBusy(false);}}
+ async function mutate(operation:'archive'|'delete'){if(busy)return;let confirmOrderNo='';if(operation==='delete'){const entered=await appPrompt(`Type ${order.details.orderNo} to permanently delete this order. Orders with financial records must be archived instead.`);if(entered===null)return;confirmOrderNo=entered;}setBusy(true);try{await changeSharedOrder('seiko',order.orderId,operation==='archive'?{operation,archived:!order.archived}:{operation,confirmOrderNo});}catch(cause){await appNotice((cause as Error).message);}finally{setBusy(false);}}
  return <><OrderActionsMenu order={order} busy={busy} onWorkspace={()=>requestAppNavigation(()=>window.dispatchEvent(new CustomEvent('seiko:open-order-workspace',{detail:order})))} onFinancial={action=>openOrderFinancialAction(order.orderId,action)} onHandover={()=>setHandover(true)} onManagement={()=>requestAppNavigation(()=>window.dispatchEvent(new CustomEvent('seiko:open-order-workspace',{detail:{order,management:true}})))} onProduction={membership?.modules.includes('production')?()=>window.dispatchEvent(new CustomEvent('seiko:production-order',{detail:order.orderId})):undefined} onSetup={()=>requestAppNavigation(()=>window.dispatchEvent(new CustomEvent("seiko:open-order",{detail:order})))} onLabels={()=>openLabelCreation({businessId:'seiko',orderId:order.orderId})} onArchive={()=>{if(can('orders.edit'))void mutate('archive');}} onDelete={()=>{if(can('orders.edit'))void mutate('delete');}}/>{handover&&createPortal(<OrderHandoverPreview order={order} businessId="seiko" onClose={()=>setHandover(false)}/>,document.body)}</>;
 }

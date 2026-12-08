@@ -1,4 +1,5 @@
 "use client";
+import {appNotice} from "./app-confirm";
 import { DismissibleMessage } from "./dismissible-message";
 
 import {AppInstallationSettings} from "./app-installation";
@@ -184,6 +185,8 @@ export default function Home() {
 }
 
 type SavedLabelBatch = {
+  recordKind?: "saved" | "print";
+  createdAt?:string;
   id: string;
   name: string;
   orderId: string;
@@ -211,6 +214,7 @@ function packingBatchType(batch: SavedLabelBatch) {
 export function LabelLauncher({businessId,focusedOrder,onOpen,onBack,backLabel="← Back"}:{onBack?:()=>void;backLabel?:string;businessId:string;focusedOrder?:SeikoOrder|null;onOpen:(order:SeikoOrder,purpose:"production"|"packing"|"inventory")=>void;onOpenOrders:()=>void}){
   const [query,setQuery]=useState("");
   const [batchQuery,setBatchQuery]=useState("");
+  const [batchList,setBatchList]=useState<"saved"|"print">("saved");
   const [batchFilter,setBatchFilter]=useState<"all"|SavedLabelBatch["purpose"]>("all");
   const [sourceView,setSourceView]=useState<"orders"|"products">("orders");
   const [createPurpose,setCreatePurpose]=useState<SavedLabelBatch["purpose"]>("production");
@@ -220,14 +224,14 @@ export function LabelLauncher({businessId,focusedOrder,onOpen,onBack,backLabel="
   const batches=useMemo(()=>{if(typeof window==="undefined")return[];try{return JSON.parse(readLabelStorage(`jinam:${businessId}:labels:tasks-v1`)||"[]") as SavedLabelBatch[]}catch{return[]}},[businessId,labelRevision]);
   const visible=orders.filter(order=>!order.archived&&(!focusedOrder||order.orderId===focusedOrder.orderId)&&`${order.details.orderNo} ${order.details.clientName} ${order.details.clientType} ${order.status}`.toLowerCase().includes(query.toLowerCase()));
   const allowedPurposes=focusedOrder?([['production','Production'],['packing','Packing']] as const):([['production','Production'],['packing','Packing'],['inventory','Inventory']] as const);
-  const visibleBatches=batches.filter(batch=>(!focusedOrder||batch.orderId===focusedOrder.orderId)&&(batchFilter==="all"||batch.purpose===batchFilter)&&`${batch.name} ${batch.orderNo} ${batch.client} ${packingBatchType(batch)}`.toLowerCase().includes(batchQuery.toLowerCase()));
+  const visibleBatches=batches.filter(batch=>(batch.recordKind||"saved")===batchList&&(!focusedOrder||batch.orderId===focusedOrder.orderId)&&(batchFilter==="all"||batch.purpose===batchFilter)&&`${batch.name} ${batch.orderNo} ${batch.client} ${packingBatchType(batch)}`.toLowerCase().includes(batchQuery.toLowerCase()));
   const savedHistory=useSavedOutputRecords(businessId,"labels",visibleBatches.map(batch=>batch.id));
   const openBatch=(batch:SavedLabelBatch)=>{const order=orders.find(item=>item.orderId===batch.orderId);if(!order)return;sessionStorage.setItem(`jinam:${businessId}:labels:open-task`,batch.id);openLabelCreation({businessId,orderId:order.orderId,purpose:batch.purpose,taskId:batch.id})};
   return <div className="page labelLauncher">
     <section className="labelLauncherHead"><div>{onBack&&<button type="button" className="finalSessionBack appBackControl" onClick={onBack}>{backLabel}</button>}<p className="eyebrow">LABELS</p><h2>Labels</h2></div></section>
-    <section className="labelBatchModule panel">
-      <div className="labelBatchModuleHead"><h3>Label Batch Library</h3><div className="labelLibraryFilters"><select aria-label="Filter Label Batches" value={batchFilter} onChange={event=>setBatchFilter(event.target.value as typeof batchFilter)}><option value="all">All Batches</option><option value="production">Production</option><option value="packing">Packing</option>{!focusedOrder&&<option value="inventory">Inventory</option>}</select><input aria-label="Find a Saved Label Batch" placeholder="Find batch, order or client" value={batchQuery} onChange={event=>setBatchQuery(event.target.value)}/></div></div>
-      {savedHistory.error&&<DismissibleMessage className="savedRecordError" role="alert">{savedHistory.error} <button type="button" onClick={()=>void savedHistory.refresh()}>Retry History</button></DismissibleMessage>}<div className="labelBatchModuleList">{visibleBatches.map(batch=><article key={batch.id} data-label-task-id={batch.id}><div><button type="button" className="labelSavedTitleButton" disabled={!orders.some(order=>order.orderId===batch.orderId)} onClick={()=>openBatch(batch)}><b>{batch.name}</b></button><small>{batch.orderNo} · {packingBatchType(batch)} · {batch.selectedRows.length} Labels</small></div><button disabled={!orders.some(order=>order.orderId===batch.orderId)} onClick={()=>openBatch(batch)}>Open</button><SavedOutputRecordDetails record={savedHistory.records[batch.id]} businessId={businessId} kind="labels" id={batch.id}/></article>)}{!visibleBatches.length&&<p className="emptyLibrary">{batches.length?"No matching batches.":"No saved batches yet."}</p>}</div>
+    <section className="labelBatchModule panel" data-label-list-kind={batchList}>
+      <div className="labelBatchModuleHead"><h3>{batchList==="print"?"Print Records":"Saved Label Sets"}</h3><div className="labelLibraryFilters"><div className="labelRecordTabs" aria-label="Label Lists"><button type="button" aria-pressed={batchList==="saved"} onClick={()=>setBatchList("saved")}>Saved Label Sets</button><button type="button" aria-pressed={batchList==="print"} onClick={()=>setBatchList("print")}>Print Records</button></div><select aria-label="Filter Label Batches" value={batchFilter} onChange={event=>setBatchFilter(event.target.value as typeof batchFilter)}><option value="all">All Batches</option><option value="production">Production</option><option value="packing">Packing</option>{!focusedOrder&&<option value="inventory">Inventory</option>}</select><input aria-label="Find a Saved Label Batch" placeholder="Find batch, order or client" value={batchQuery} onChange={event=>setBatchQuery(event.target.value)}/></div></div>
+      {savedHistory.error&&<DismissibleMessage className="savedRecordError" role="alert">{savedHistory.error} <button type="button" onClick={()=>void savedHistory.refresh()}>Retry History</button></DismissibleMessage>}<div className="labelBatchModuleList">{visibleBatches.map(batch=><article key={batch.id} data-label-task-id={batch.id}><div><button type="button" className="labelSavedTitleButton" disabled={!orders.some(order=>order.orderId===batch.orderId)} onClick={()=>openBatch(batch)}><b>{batch.name}</b></button><small>{batch.orderNo} · {packingBatchType(batch)} · {batch.selectedRows.length} Labels{batch.recordKind==="print"&&batch.createdAt?` · ${new Date(batch.createdAt).toLocaleString("en-IN")}`:""}</small></div><button disabled={!orders.some(order=>order.orderId===batch.orderId)} onClick={()=>openBatch(batch)}>Open</button><SavedOutputRecordDetails record={savedHistory.records[batch.id]} businessId={businessId} kind="labels" id={batch.id}/></article>)}{!visibleBatches.length&&<p className="emptyLibrary">{batches.length?"No matching batches.":batchList==="print"?"No Print Records Yet.":"No Saved Label Sets Yet."}</p>}</div>
     </section>
     <section className="labelOrderPicker panel"><div className="labelOrderPickerHead"><div><h3>Create a Label Batch</h3></div><div className="labelCreateFilters"><select aria-label="View Orders or Products" value={sourceView} onChange={event=>setSourceView(event.target.value as typeof sourceView)}><option value="orders">Orders</option><option value="products">Products</option></select><select aria-label="Label Use" value={createPurpose} onChange={event=>setCreatePurpose(event.target.value as typeof createPurpose)}>{allowedPurposes.map(([value,label])=><option key={value} value={value}>{label}</option>)}</select><input aria-label="Find an Order for Labels" placeholder={sourceView==="orders"?"Find order or client":"Find product, order or client"} value={query} onChange={event=>setQuery(event.target.value)}/></div></div><div className="labelOrderResults">{sourceView==="orders"?visible.map(order=><article key={order.orderId}><div><b>{order.details.orderNo}</b><strong>{order.details.clientName||'Unnamed client'}</strong><small>{order.details.clientType} · {order.records.length} Records · {uiStatusLabel(String(order.status ?? ""))}</small></div><div className="orderLabelActions"><button className="secondary" onClick={()=>onOpen(order,createPurpose)}>Create Label Batch</button></div></article>):visible.flatMap(order=>order.products.filter(product=>product.name?.toLowerCase().includes(query.toLowerCase())||`${order.details.orderNo} ${order.details.clientName}`.toLowerCase().includes(query.toLowerCase())).map(product=><article key={`${order.orderId}:${product.id}`}><div><b>{order.details.orderNo} · {order.details.clientName||'Unnamed client'}</b><strong>{product.name||'Unnamed product'}</strong><small>{uiStatusLabel(String(order.status ?? ""))} · {order.records.length} Records</small></div><div className="orderLabelActions"><button className="secondary" onClick={()=>onOpen(order,createPurpose)}>Create Label Batch</button></div></article>))}{!visible.length&&<div className="labelOrderEmpty"><b>No Matching Saved Orders</b></div>}</div></section>
   </div>
@@ -315,7 +319,7 @@ export function Scanner({ businessId, queueKey, onPending }: { businessId: strin
       setCameraMessage("Camera ready. Hold one code inside the frame.");
       setTimeout(() => { if (video.current && stream.current) video.current.srcObject = stream.current; }, 0);
     } catch {
-      alert("Camera permission was not granted. Open the app directly in Safari or Chrome, or use a scan gun/manual code.");
+      await appNotice("Camera permission was not granted. Open the app directly in Safari or Chrome, or use a scan gun/manual code.");
     }
   };
 

@@ -50,7 +50,6 @@ import "./mobile-ux.css";
 import "./chevron-consistency.css";
 import "./scrollbars.css";
 import "./dismissible-message.css";
-import "./label-print-alignment.css";
 import { PersonLookup } from "./person-lookup";
 import { AccessProvider } from "./access-control";
 import { BusinessApplicationRouter } from "./business-application-router";

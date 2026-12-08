@@ -18,7 +18,7 @@ function load(path, imports = {}, expose = "") {
 const domain = load("../app/lib/order-domain.ts", { "./order-statuses": load("../app/lib/order-statuses.ts") });
 const model = load("../app/lib/packing-label-model.ts", { "./order-domain": domain });
 const designer = load("../app/packing-person-label-designer.tsx", {
-  "./dismissible-message": {}, "./label-print-alignment": {}, "./lib/label-print-alignment": {},
+  "./app-navigation": {}, "./dismissible-message": {},
   "./lib/label-record-selection": load("../app/lib/label-record-selection.ts"),
   "./output-record-menu": {}, "./outputs/outputs.css": {},
   "./ui-icons": load("../app/ui-icons.tsx", {"react/jsx-runtime": {}, "./chevron-consistency.css": {}, "./lib/chevrons": load("../app/lib/chevrons.ts")}),
@@ -77,6 +77,17 @@ test("new fields occupy a free bounded area when space is available", () => {
   assert.ok(next.x + next.w <= 50 && next.y + next.h <= 25);
 });
 
+test("quantity fields retain assigned quantities and saved free text survives reopening",()=>{
+ const order=fixture(),rules=designer.mergeRules(order);
+ const rows=designer.buildPersonRecords(order,rules,{matchMode:"any",layoutMode:"flow",delimiter:" / "});
+ assert.equal(rows[0].values['quantity:shirt'],2);assert.equal(rows[0].values['quantity:pant'],1);
+ assert.equal(rows[1].values['quantity:pant'],0);
+ rules.pant.included=false;
+ assert.equal(designer.buildPersonRecords(order,rules,{matchMode:"any",layoutMode:"flow",delimiter:" / "})[0].values['quantity:pant'],0);
+ const items=designer.migrateItems(order,[{id:'qty',field:'quantity:shirt',font:12,x:2,y:3,w:5,h:4,showLabel:false,printedLabel:'Qty'},{id:'separator',field:'text:separator',text:'- •',font:9,x:8,y:3,w:5,h:4}]);
+ assert.equal(items.length,2);assert.equal(items[0].font,12);assert.equal(items[0].showLabel,false);assert.equal(items[1].text,'- •');
+});
+
 
 test("multiple uniform orders keep original identities, clients and arbitrary person fields", () => {
   const first=fixture(), second=fixture(); first.orderId="factory-a"; second.orderId="factory-b";
@@ -96,6 +107,8 @@ test("multiple uniform orders keep original identities, clients and arbitrary pe
   assert.equal(rows[0].values[`spec:${sources.specificationId(first,"colour")}`],"Blue");
   assert.equal(rows[0].sourceClient,"Factory A");assert.equal(rows[1].sourceClient,"Factory B");
   assert.equal(rows[1].values[`field:${sources.fieldId(first,"dept-a")}`],"Packing");
+  assert.equal(rows[0].values[`quantity:${sources.productId(first,'shirt')}`],2);
+  assert.equal(rows[1].values[`quantity:${sources.productId(second,'shirt')}`],2);
   assert.match(rows[0].packageText,/shirt: M/);assert.match(rows[1].packageText,/shirt: M/);
   const onlyFirst=designer.mergeRules(sources.schema);
   for(const product of second.products)onlyFirst[sources.productId(second,product.id)].included=false;

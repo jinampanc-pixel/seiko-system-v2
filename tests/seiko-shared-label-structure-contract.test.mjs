@@ -18,6 +18,6 @@ test("Production Packing and Inventory share the same editor mechanics", () => {
   assert.match(designer, /purpose === "inventory"/);
   assert.match(designer, /labelInfoSelectedStripReact/);
   assert.match(designer, /moveFieldItem/);
-  assert.match(designer, /labelGeometryFields/);
+  assert.doesNotMatch(designer, /labelGeometryFields/);
   assert.match(designer, /data-record-preview/);
 });

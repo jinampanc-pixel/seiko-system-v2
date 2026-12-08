@@ -1,46 +1,29 @@
-const {chromium}=require('playwright');
-const {spawn}=require('node:child_process');
-const assert=require('node:assert/strict');
+const {chromium}=require('playwright'),{spawn}=require('node:child_process'),assert=require('node:assert/strict');
 (async()=>{
- const base='http://127.0.0.1:5184', server=spawn(process.execPath,['node_modules/vite/bin/vite.js','--config','tests/packing-browser/vite.config.mjs','--port','5184'],{stdio:'pipe'});
- let browser, output='';server.stdout.on('data',d=>output+=d);server.stderr.on('data',d=>output+=d);
+ const base='http://127.0.0.1:5184',server=spawn(process.execPath,['node_modules/vite/bin/vite.js','--config','tests/packing-browser/vite.config.mjs','--port','5184'],{stdio:'pipe'});let browser,output='';server.stdout.on('data',d=>output+=d);server.stderr.on('data',d=>output+=d);
  try{
-  for(let n=0;;n++){try{if((await fetch(base+'/tests/packing-browser/index.html')).ok)break;}catch{/* Server is starting. */}if(n>80)throw Error(output);await new Promise(r=>setTimeout(r,250));}
-  browser=await chromium.launch({headless:true,...(process.env.PLAYWRIGHT_CHANNEL?{channel:process.env.PLAYWRIGHT_CHANNEL}:{})});
-  const page=await browser.newPage();const errors=[];page.on('pageerror',e=>errors.push(e.message));
-  await page.route('**/api/**',route=>route.fulfill({json:{ok:true,events:[],records:[],orders:[]}}));
-  await page.goto(base+'/tests/packing-browser/index.html?messages');
-  await page.getByRole('button',{name:'Retry Save'}).click();assert.equal(await page.locator('output').textContent(),'1');
-  await page.getByRole('button',{name:'Dismiss Message'}).click();assert.equal(await page.getByRole('alert').count(),0);assert.equal(await page.locator('output').textContent(),'1');
-  await page.getByRole('button',{name:'New Error'}).click();await page.getByRole('alert').filter({hasText:'Another error'}).waitFor();
+  for(let n=0;;n++){try{if((await fetch(base+'/tests/packing-browser/index.html')).ok)break;}catch{/* Starting. */}if(n>100)throw Error(output);await new Promise(r=>setTimeout(r,250));}
+  browser=await chromium.launch({headless:true,channel:process.env.PLAYWRIGHT_CHANNEL||'chrome'});
   for(const mobile of [false,true]){
-   await page.setViewportSize(mobile?{width:390,height:844}:{width:1440,height:1000});
-   await page.goto(base+'/tests/packing-browser/index.html?selection');
-   await page.getByText('Print Alignment',{exact:true}).click();
-   if(!mobile)assert.equal(await page.getByRole('spinbutton',{name:'Horizontal Print Offset'}).inputValue(),'-2');
-   await page.getByRole('button',{name:'Reset',exact:true}).click();
-   await page.getByRole('button',{name:'← Left 1 mm',exact:true}).click();
-   assert.equal(await page.getByRole('spinbutton',{name:'Horizontal Print Offset'}).inputValue(),'-1');
-   await page.getByRole('button',{name:'Print Test Row',exact:true}).click();
-   await page.waitForFunction(()=>window.printCalls===1);
-   assert.equal(await page.locator('.physicalPrintedLabel').count(),2);
-   await page.emulateMedia({media:'print'});
-   const result=await page.locator('.physicalPrintSheet').evaluate(el=>({transform:getComputedStyle(el).transform,positions:[...el.children].map(c=>c.getBoundingClientRect().x),widths:[...el.children].map(c=>c.getBoundingClientRect().width)}));
-   assert.ok(Math.abs(Number(result.transform.split(',')[4])+96/25.4)<0.02);
-   assert.ok(Math.abs(result.positions[1]-result.positions[0]-54*96/25.4)<0.1);
-   assert.ok(result.widths.every(width=>Math.abs(width-50*96/25.4)<0.1));
-   await page.emulateMedia({media:'screen'});
-   await page.screenshot({path:`work/label-alignment-${mobile?'mobile':'desktop'}.png`,fullPage:false});
+   const width=mobile?390:1440,height=mobile?844:1000,page=await browser.newPage({viewport:{width,height}}),errors=[];
+   page.on('pageerror',e=>errors.push(e.message));page.on('dialog',async d=>{errors.push('Native dialog: '+d.message());await d.dismiss();});
+   await page.route('**/api/**',r=>r.request().url().includes('/api/erp/labels')?r.fulfill({status:503,json:{ok:false,message:'Offline fixture'}}):r.fulfill({json:{ok:true,events:[],records:[],orders:[],data:{user:{email:'fixture@example.test'},businesses:[{businessId:'seiko',name:'Seiko',role:'owner',modules:['home','orders','labels'],permissions:['labels.view','labels.edit']}]}}}));
+   await page.goto(base+'/tests/packing-browser/index.html?messages');await page.getByRole('button',{name:'Retry Save'}).click();assert.equal(await page.locator('output').textContent(),'1');await page.getByRole('button',{name:'Dismiss Message'}).click();assert.equal(await page.getByRole('alert').count(),0);
+   await page.getByRole('button',{name:'Ask Value',exact:true}).click();await page.getByRole('dialog',{name:'Enter Details',exact:true}).getByRole('textbox',{name:'Value',exact:true}).fill('Test');await page.getByRole('textbox',{name:'Value',exact:true}).press('Enter');assert.equal(await page.locator('[data-prompt-result]').textContent(),'Test');await page.getByRole('button',{name:'Show Notice',exact:true}).click();await page.getByRole('dialog',{name:'Notice',exact:true}).getByRole('button',{name:'OK',exact:true}).click();
+   await page.goto(base+'/tests/packing-browser/index.html');await page.evaluate(()=>localStorage.setItem('seiko:label-print-offset-x-mm:v1','-2'));assert.equal(await page.getByText('Print Alignment',{exact:true}).count(),0);
+   await page.getByRole('button',{name:'Clear All',exact:true}).click();await page.getByRole('checkbox',{name:'Select Person 1',exact:true}).check();assert.equal(await page.getByRole('button',{name:'Label Content',exact:true}).count(),1);
+   await page.getByRole('button',{name:'Label Content',exact:true}).click();const content=page.getByRole('dialog',{name:'Label Content',exact:true});await content.waitFor();assert.equal(await content.locator('.labelProductToggle input').count(),6);
+   const qty=content.locator('.physicalFieldChoices > div').filter({has:page.locator('b',{hasText:/^Pant Quantity$/})});await qty.getByRole('checkbox',{name:'Pant Quantity',exact:true}).check();await qty.getByRole('checkbox',{name:'Print Field Name',exact:true}).check();
+   await content.getByRole('button',{name:'+ Free Text',exact:true}).click();await content.getByRole('textbox',{name:'Free Text Content'}).fill('-');await content.getByRole('button',{name:'Apply',exact:true}).click();
+   const editor=page.locator('.physicalPackingEditor');assert.equal(await editor.getAttribute('data-label-dirty'),'true');await page.getByRole('button',{name:'Edit Pant Quantity',exact:true}).click();await page.getByRole('button',{name:'Edit Pant Quantity',exact:true}).hover();await page.mouse.wheel(0,-80);await page.waitForTimeout(300);assert.equal(await page.locator('.physicalElementControls').count(),0);
+   await page.getByRole('button',{name:'Save Label Set',exact:true}).click();await page.getByRole('textbox',{name:'Label Set Name',exact:true}).fill('Fixture Saved Set');await page.getByRole('button',{name:'Save',exact:true}).click();await page.waitForFunction(()=>document.querySelector('[data-label-dirty]').dataset.labelDirty==='false');
+   await page.getByRole('button',{name:'Print (1)',exact:true}).click();const naming=page.getByRole('dialog',{name:'Name Print Record'});await naming.waitFor();assert.equal(await page.evaluate(()=>window.printCalls||0),0);await naming.getByRole('textbox',{name:'Label Set Name',exact:true}).fill('Fixture Pant Labels');await naming.getByRole('button',{name:'Print',exact:true}).click();await page.waitForFunction(()=>window.printCalls===1);assert.equal(await editor.getAttribute('data-label-dirty'),'false');
+   const tasks=await page.evaluate(()=>JSON.parse(localStorage.getItem('jinam:seiko:labels:tasks-v1'))),saved=tasks.filter(t=>t.recordKind==='saved'),printed=tasks.filter(t=>t.recordKind==='print');assert.equal(saved.length,1);assert.equal(printed.length,1);assert.notEqual(saved[0].id,printed[0].id);assert.equal(printed[0].items.find(i=>i.field==='quantity:Pant').font>7,true);assert.equal(printed[0].items.find(i=>i.field.startsWith('text:')).text,'-');
+   const geometry=nodes=>nodes.map(el=>({left:el.style.left,top:el.style.top,width:el.style.width,height:el.style.height,svg:el.querySelector('svg')?.outerHTML}));assert.deepEqual(await page.locator('.physicalPrintedLabel').first().locator('.physicalPrintedItem').evaluateAll(geometry),await page.locator('.physicalCanvas .physicalItem').evaluateAll(geometry));assert.equal(await page.locator('.physicalPrintSheet').evaluate(el=>el.style.transform),'');await page.emulateMedia({media:'print'});assert.equal(await page.locator('.physicalPrintedLabel').first().evaluate(el=>Math.round(el.getBoundingClientRect().width*25.4/96)),50);await page.emulateMedia({media:'screen'});await page.screenshot({path:`work/labels-exact-${mobile?'mobile':'desktop'}.png`});
+   await page.goto(base+'/tests/packing-browser/index.html?dialog');await page.getByRole('button',{name:'Open Saved Label Dialog'}).click();const workspace=page.getByRole('dialog',{name:'Label Workspace',exact:true});await workspace.locator('[data-label-dirty="false"]').waitFor().catch(async error=>{await page.screenshot({path:'work/label-dialog-failure.png'});console.error((await page.locator('body').innerText()).slice(-3500));throw error;});assert.ok(await workspace.getByRole('button',{name:'Edit Free Text',exact:true}).count());await page.getByRole('button',{name:'Close Label Workspace',exact:true}).click();assert.equal(await workspace.count(),0);
+   await page.getByRole('button',{name:'Open Saved Label Dialog'}).click();await workspace.getByRole('checkbox',{name:'Select Person 1',exact:true}).uncheck();await page.getByRole('button',{name:'Close Label Workspace',exact:true}).click();const warning=page.getByRole('dialog',{name:'Confirm Action',exact:true});await warning.waitFor();const box=await warning.boundingBox();assert.ok(Math.abs(box.x+box.width/2-width/2)<2);assert.ok(Math.abs(box.y+box.height/2-height/2)<2);assert.equal(await warning.evaluate(el=>getComputedStyle(el).backgroundColor),'rgb(251, 245, 237)');await warning.getByRole('button',{name:'Cancel',exact:true}).click();assert.equal(await workspace.count(),1);await page.getByRole('button',{name:'Close Label Workspace',exact:true}).click();await warning.getByRole('button',{name:'Continue',exact:true}).click();assert.equal(await workspace.count(),0);
+   await page.goto(base+'/tests/packing-browser/index.html?center');const library=page.locator('.labelBatchModule').first();await library.getByText('Fixture Saved Set',{exact:true}).waitFor();assert.equal(await library.getByText('Fixture Pant Labels',{exact:true}).count(),0);await page.getByRole('button',{name:'Print Records',exact:true}).click();await library.getByText('Fixture Pant Labels',{exact:true}).waitFor();assert.equal(await library.getByText('Fixture Saved Set',{exact:true}).count(),0);assert.deepEqual(errors,[]);await page.close();
   }
-  await page.setViewportSize({width:1440,height:1000});
-  await page.goto(base+'/tests/packing-browser/index.html?items');
-  await page.getByText('Print Alignment',{exact:true}).click();
-  await page.getByRole('spinbutton',{name:'Horizontal Print Offset'}).fill('-2');
-  await page.getByRole('button',{name:'Print Test Row',exact:true}).click();
-  await page.waitForFunction(()=>window.printCalls===1);
-  assert.ok([1,2].includes(await page.locator('.labelNativePrintRoot .printedLabel').count()));
-  const nativeOffset=await page.locator('.labelNativePrintRow').first().evaluate(el=>el.style.transform);
-  assert.equal(nativeOffset,'translateX(-2mm)');
-  assert.deepEqual(errors,[]);console.log('Dismiss/retry/new-error, desktop/mobile alignment and unchanged two-column geometry passed.');
+  console.log('PASS: themed warnings, clean save/close, named separate print records, quantity styling, free text and exact printed vector geometry on desktop/mobile.');
  }finally{await browser?.close();server.kill();}
 })().catch(e=>{console.error(e);process.exitCode=1;});

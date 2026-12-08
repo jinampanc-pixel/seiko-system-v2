@@ -1,4 +1,5 @@
 "use client";
+import {appPrompt} from "./app-confirm";
 
 import { useEffect } from "react";
 import { startDomEnhancement } from "./lib/dom-enhancement";
@@ -202,10 +203,10 @@ function ensureExtraInspector(page: HTMLElement, force = false) {
   });
   toolbar.insertAdjacentElement("afterend", panel);
 }
-function addExtra(page: HTMLElement, kind: ExtraKind) {
+async function addExtra(page: HTMLElement, kind: ExtraKind) {
   let value = "";
   if (kind === "text") {
-    value = window.prompt("Fixed text to print on this label:", "")?.trim() || "";
+    value = (await appPrompt("Fixed text to print on this label:", ""))?.trim() || "";
     if (!value) return;
   }
   const extra: ExtraElement = {

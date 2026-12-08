@@ -1,4 +1,5 @@
 "use client";
+import {appNotice} from "./app-confirm";
 import { addMessageDismissButton } from "./lib/dismiss-message";
 import {useDocumentSaveChoice} from "./document-save-choice";
 import {useLabelSetName} from "./label-set-name";
@@ -420,7 +421,7 @@ export function LabelDesigner({ businessId, canManageSizes, order, onBack, initi
   const {askLabelSetName,namingDialog}=useLabelSetName();
   const purpose: LabelPurpose = initialPurpose || "production";
   const actualOrder = order || null;
-  const printVerified=async()=>{const choice=await askSaveChoice("Label Set");if(choice==="cancel")return;if(choice==="save"&&!await saveLabelSet())return;try{if(actualOrder)await ensureOrderSheetFreshForOutput(actualOrder);await recordOutput({businessId,kind:"labels",id:actualOrder?.orderId||"standalone",title:"Label Sheet"},"print-requested",document.querySelector("main")?.outerHTML);window.print();}catch(e){window.alert((e as Error).message);}};
+  const printVerified=async()=>{const choice=await askSaveChoice("Label Set");if(choice==="cancel")return;if(choice==="save"&&!await saveLabelSet())return;try{if(actualOrder)await ensureOrderSheetFreshForOutput(actualOrder);await recordOutput({businessId,kind:"labels",id:actualOrder?.orderId||"standalone",title:"Label Sheet"},"print-requested",document.querySelector("main")?.outerHTML);window.print();}catch(e){await appNotice((e as Error).message);}};
   const [representation, setRepresentation] = useState<Representation>(purpose === "packing" ? "package" : purpose === "inventory" ? "product_group" : "item");
   const [packagePlan, setPackagePlan] = useState<PackagePlan>("person");
   const [groupKeys, setGroupKeys] = useState<string[]>(purpose === "inventory" ? ["product", "size"] : ["product", "size"]);

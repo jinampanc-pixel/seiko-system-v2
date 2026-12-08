@@ -1,4 +1,5 @@
 "use client";
+import {appNotice} from "./app-confirm";
 import { DismissibleMessage } from "./dismissible-message";
 
 import {APP_ICONS} from "./lib/app-icons";
@@ -152,7 +153,7 @@ async function logoutSession(all = false) {
     if (!response.ok) throw new Error("Sign out failed. Please try again.");
     window.location.reload();
   } catch {
-    window.alert("Could not sign out. Please check your connection and try again.");
+    await appNotice("Could not sign out. Please check your connection and try again.");
   }
 }
 

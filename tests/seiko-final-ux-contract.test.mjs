@@ -19,7 +19,7 @@ test("stable SEIKO UX is source-owned and loaded as the final stylesheet", () =>
 test("packing designer keeps product presentation in its React-owned drawer", () => {
   assert.match(packing, /physicalDrawerBackdrop/);
   assert.match(packing, /physicalDrawer/);
-  assert.match(packing, /every checked product/);
+  assert.match(packing, /labelProductToggle/);
   assert.match(packing, /Printed product name/i);
   assert.match(packing, /Primary measurement/i);
   assert.match(packing, /Show quantity/i);

@@ -1,6 +1,5 @@
 "use client";
 import { addMessageDismissButton } from "./lib/dismiss-message";
-import { readLabelPrintOffset } from "./lib/label-print-alignment";
 
 import { readLabelStorage } from "./lib/label-storage";
 import { recordOutput, type OutputContext } from "./lib/output-activity";
@@ -114,7 +113,7 @@ function buildPrintSurface(copies = 1, testRow = false) {
   if (!labels.length) { showPrintNotice("No selected labels are available to print."); return null; }
   const preset = currentPreset(), pitch = preset.labelH + Math.max(0, preset.gapY || 0);
   const root = document.createElement("main"); root.className = "labelNativePrintRoot"; root.setAttribute("aria-label", "Calibrated Label Print Surface");
-  for (let index = 0; index < labels.length; index += preset.columns) { const row = document.createElement("section"); row.className = "labelNativePrintRow"; row.style.transform = `translateX(${readLabelPrintOffset()}mm)`; labels.slice(index, index + preset.columns).forEach(label => row.appendChild(label)); root.appendChild(row); }
+  for (let index = 0; index < labels.length; index += preset.columns) { const row = document.createElement("section"); row.className = "labelNativePrintRow"; labels.slice(index, index + preset.columns).forEach(label => row.appendChild(label)); root.appendChild(row); }
   const style = document.createElement("style"); style.id = "jinam-label-native-print-style";
   style.textContent = `
     @page{size:${preset.rollW}mm ${pitch}mm;margin:0}

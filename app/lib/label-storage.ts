@@ -93,6 +93,7 @@ export function writeLabelStorage(key: string, json: string) {
   const retainedCache = cacheWrite(key, json);
   notify(business, retainedPending && retainedCache ? "Label changes saved on this device; shared save pending." : "Device storage is full. Saving labels to shared storage; keep this page open until saved.");
   void drain(business);
+  return retainedPending && retainedCache;
 }
 
 export function removeLabelStorage(key: string) { writeLabelStorage(key, "null"); }
