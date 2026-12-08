@@ -51,3 +51,25 @@ Local checks passed: full `npm test` (contracts/build/render); tracked-source ES
 - iOS native build requirements: `https://capacitorjs.com/docs/getting-started/environment-setup` (verify selected framework/toolchain versions before implementation).
 
 Do not say native printing, automatic printer confirmation, Mac support, or all today's tasks are completed until those parts are actually implemented and verified. The user wants the app's real behavior fixed, not another untested configuration button.
+
+## Mac discovery diagnostic
+
+With the Pixra P30 Pro powered on and advertising nearby, run
+`scripts/native-print/discover-pixra.sh` from an interactive macOS Terminal.
+It builds a temporary Core Bluetooth diagnostic using the Swift command-line
+tools. Allow Bluetooth access if macOS prompts. It lists the services and
+characteristic properties exposed by the matching printer, then disconnects.
+It sends no print commands, reads no characteristic values and makes no
+printer configuration changes.
+
+Record the discovered UUIDs and properties alongside the exact model.
+Use these to confirm the transport with Pixra's protocol or SDK documentation
+before sending a job. A characteristic's write or notify flag alone does not
+identify its purpose or establish the print command format.
+
+The initial Mac check found no configured print queue and only the Xcode
+Command Line Tools. Use the Pixra macOS driver with the USB printer present to
+verify a Mac queue, and use full Xcode and authorized device signing for iPhone
+builds. Verify 50 × 25 mm output at actual size on each device. Pixra's published
+minimum label size of 1.06 inches does not specify the feed dimension, so
+physical media compatibility still needs a test with the actual stock.
