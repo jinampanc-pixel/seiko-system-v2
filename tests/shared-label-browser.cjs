@@ -53,7 +53,7 @@ const { DatabaseSync } = require('node:sqlite');
     await first.page.getByRole('button', { name: uiLabel('Save label set', true), exact: true }).waitFor();
     assert.deepEqual(JSON.parse(sqlite.prepare("SELECT document_json FROM erp_label_records WHERE collection='tasks-v1' AND id=?").get(legacy.id).document_json), legacy);
     assert.ok(await first.page.evaluate(() => localStorage.getItem('jinam:seiko:labels:browser-adoption-backup-v1')));
-    await first.page.locator('.physicalActions').getByRole('button', { name: uiLabel('Customize', true), exact: true }).click();
+    await first.page.getByRole('button', { name: 'Label Content', exact: true }).click();
     for (const name of ['Kurti', 'Vest', 'T-Shirt', 'Track Pant']) await first.page.locator('.labelProductToggle').filter({ has: first.page.locator('b', { hasText: new RegExp(`^${name}$`) }) }).getByRole('checkbox').uncheck();
     await first.page.getByRole('button', { name: uiLabel('Apply', true), exact: true }).click();
     await first.page.getByRole('button', { name: uiLabel('Save label set', true), exact: true }).click();await require('./label-set-name.cjs')(first.page);
