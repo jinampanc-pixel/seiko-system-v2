@@ -109,6 +109,7 @@ export async function POST(request: Request) {
     } else if (body.operation === "create") {
       const draft = body.document;
       if (!draft || typeof draft.id !== "string" || !/^[a-zA-Z0-9-]{8,80}$/.test(draft.id)) return reply("Invalid document ID.");
+      if(draft.kind==="invoice"&&draft.status==="draft")return reply("Issue the invoice explicitly before posting it to billing.");
       if(!canManageDocument(draft.kind))return reply("You do not have permission to create this document type.",403);
       const creationFingerprint=Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",new TextEncoder().encode(JSON.stringify(draft))))).map(n=>n.toString(16).padStart(2,"0")).join("");
       const previous=storedDocs.results.find((r:DocumentRow)=>r.id===draft.id);

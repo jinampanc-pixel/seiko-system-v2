@@ -1,11 +1,10 @@
 import { pricingQuantities, assignedQuantity, deliveredQuantity, pricingQuote, pricingDelta, pricingInvoiceLines, commerceOf, cents } from './order-commerce';
 import { specificationForRecord, workspaceColumns, type SeikoOrder, type OrderRecord } from './order-domain';
-import { documentTotals, type SeikoCommercialDocument, type SeikoPaymentRecord, type SeikoBillingLine } from './seiko-billing';
+import { documentTotals, isIssuedInvoice, type SeikoCommercialDocument, type SeikoPaymentRecord, type SeikoBillingLine } from './seiko-billing';
 
-const activeInvoice = (d:SeikoCommercialDocument) => d.kind === 'invoice' && d.status !== 'cancelled' && !d.deletedAt;
 const clean = (s:string) => s.trim().replace(/\s+/g,' ').toLowerCase();
 export function orderBrief(order:SeikoOrder, documents:SeikoCommercialDocument[], payments:SeikoPaymentRecord[], basis:'eligible'|'delivered'='eligible', editingId='', taxMode:'gst'|'non_gst'='non_gst') {
- const invoices=documents.filter(d=>d.orderId===order.orderId&&activeInvoice(d));
+ const invoices=documents.filter(d=>d.orderId===order.orderId&&isIssuedInvoice(d));
  const previous=invoices.filter(d=>d.id!==editingId);
  const quote=pricingQuote(order,basis);
  quote.units=quote.units.map(u=>({...u,taxRate:taxMode==='gst'?u.taxRate:0,key:u.key.replace(/:tax[\d.]+$/,`:tax${taxMode==='gst'?u.taxRate:0}`)}));
@@ -61,8 +60,10 @@ export function briefProductGroups(order:SeikoOrder, fields:string[]=[]){
 export function invoiceLinesMatch(expected:SeikoBillingLine[], actual:SeikoBillingLine[]):boolean {
  const signature=(lines:SeikoBillingLine[])=>{
   const groups=new Map<string,number>();
-  for(const l of lines){const key=JSON.stringify([clean(l.description),clean(l.unit),l.unitRate,l.taxRate,clean(l.hsnSac||'')]);groups.set(key,cents((groups.get(key)||0)+l.quantity));}
+  for(const l of lines){const key=JSON.stringify([l.unitRate,l.taxRate,clean(l.hsnSac||'')]);groups.set(key,cents((groups.get(key)||0)+l.quantity));}
   return JSON.stringify([...groups].sort(([a],[b])=>a.localeCompare(b)));
  };
- return signature(expected)===signature(actual);
+ const amounts = (lines: SeikoBillingLine[]) => documentTotals({taxMode:"gst", taxTreatment:"inter_state", lines});
+ const a = amounts(expected), b = amounts(actual);
+ return signature(expected)===signature(actual) && a.subtotal===b.subtotal && a.tax===b.tax;
 }

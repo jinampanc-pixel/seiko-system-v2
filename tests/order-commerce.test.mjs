@@ -204,6 +204,7 @@ test('invoice brief respects billed snapshots, credits, manual history, tax mode
  let b=brief.orderBrief(o,[doc],[{orderId:o.orderId,invoiceId:'',amount:200},{orderId:'other',invoiceId:'other',amount:999}]);assert.equal(b.lines.length,1);assert.equal(b.invoiced,900);assert.equal(b.received,200);assert.equal(b.balance,1750);
  doc.credits=[{amount:900,subtotal:900,tax:0,units:[{...u,quantity:-u.quantity,amount:-u.amount}]}];b=brief.orderBrief(o,[doc],[]);assert.equal(b.lines.length,2);assert.equal(b.invoiced,0);
  assert.equal(brief.orderBrief(o,[doc],[],'eligible','prior').lines.length,2);delete doc.pricingSnapshot;assert.equal(brief.orderBrief(o,[doc],[]).unmapped.length,1);
+ doc.status='draft';delete doc.credits;assert.equal(brief.orderBrief(o,[doc],[]).invoiced,0);assert.equal(brief.orderBrief(o,[doc],[]).lines.length,2);assert.equal(billing.invoiceOutstanding(doc,[]),0);
  doc.status='cancelled';assert.equal(brief.orderBrief(o,[doc],[]).unmapped.length,0);
 });
 test('append calculated lines retains half-entered rows and does not duplicate repeated additions or equal rule descriptions',()=>{
@@ -238,9 +239,12 @@ test('invoice editor saves reviewed prices with entered document details and ret
  const changed=structuredClone(document);changed.lines[0].unitRate=1;
  assert.equal((await r.call({operation:'apply',token:review.token,reason:'Create',document:changed})).status,409);
  assert.equal(r.sqlite.prepare('SELECT COUNT(*) n FROM seiko_billing_documents').get().n,0);
+ document.lines=document.lines.map((line,index)=>({...line,description:'Class group '+(index+1),unit:'Set'}));
  const body={operation:'apply',token:review.token,reason:'Create',date:document.issueDate,document};
+ assert.equal((await r.call({...body,document:{...document,status:'draft'}})).status,400);
+ assert.equal(r.sqlite.prepare('SELECT COUNT(*) n FROM seiko_billing_documents').get().n,0);
  const result=await r.call(body);assert.equal(result.status,200,JSON.stringify(result));assert.equal(result.invoiceId,document.id);
- const saved=JSON.parse(r.sqlite.prepare('SELECT data FROM seiko_billing_documents').get().data);assert.equal(saved.clientContactPerson,document.clientContactPerson);assert.equal(saved.dueDate,document.dueDate);assert.equal(saved.notes,document.notes);assert.equal(saved.terms,document.terms);assert.equal(saved.pricingSnapshot.units.length,2);
+ const saved=JSON.parse(r.sqlite.prepare('SELECT data FROM seiko_billing_documents').get().data);assert.equal(saved.clientContactPerson,document.clientContactPerson);assert.equal(saved.dueDate,document.dueDate);assert.equal(saved.notes,document.notes);assert.equal(saved.terms,document.terms);assert.deepEqual(saved.lines,JSON.parse(JSON.stringify(document.lines)));assert.deepEqual(saved.pricingSnapshot.units.map(u=>u.recordId).sort(),['a','b']);
  assert.equal((await r.call(body)).status,200);assert.equal(r.sqlite.prepare('SELECT COUNT(*) n FROM seiko_billing_documents').get().n,1);
  const reused=structuredClone(document);reused.notes='Different draft';assert.equal((await r.call({...body,document:reused})).status,409);
  review=await r.call({operation:'review'});assert.equal(review.delta.length,0);
@@ -333,4 +337,14 @@ test('switching price basis preserves package contents but fixed order charges c
  const perSet=commerce.changePriceBasis(r,'set');assert.equal(perSet.packageCharge,'set');assert.equal(perSet.contents,r.contents);assert.equal(perSet.conditions,r.conditions);
  const perPerson=commerce.changePriceBasis(perSet,'package');assert.equal(perPerson.packageCharge,'person');assert.equal(perPerson.contents,r.contents);
  const fixed=commerce.changePriceBasis(perSet,'fixed');assert.equal(fixed.conditions,undefined);assert.equal(fixed.fieldId,'');assert.equal(fixed.contents.length,0);o.commerce.rules=[fixed];const quote=commerce.pricingQuote(o);assert.equal(quote.total,r.rate);assert.equal(quote.units.length,1);assert.equal(quote.units[0].recordId,'order');
+});
+
+test('class-grouped invoice rows preserve roster quantities and rate totals',()=>{
+ const line=(description,quantity,unitRate,unit='Set')=>({description,quantity,unitRate,unit,taxRate:0});
+ const grouped=[line('BV to 5',56,330),line('6 and 7',58,360),line('8',14,360)];
+ const priced=[line('Lower school set',56,330,'package'),line('Upper school set',72,360,'package')];
+ assert.equal(28+29+14,71);assert.equal(grouped.reduce((n,l)=>n+l.quantity,0),128);
+ assert.equal(billing.documentTotals({lines:grouped,taxMode:'non_gst',taxTreatment:'intra_state'}).total,44400);
+ assert.equal(brief.invoiceLinesMatch(priced,grouped),true);
+ assert.equal(brief.invoiceLinesMatch(priced,[...grouped.slice(0,2),line('8',13,360)]),false);
 });

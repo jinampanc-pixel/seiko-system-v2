@@ -27,7 +27,7 @@ export async function POST(request:Request){
  if(storedBillingIntegrityIssues(financialDocs.results,financialPayments.results).length)return fail("Financial records failed an integrity check. No billing adjustment was saved. Review or recover the affected records.",409);
  let creationFingerprint="";
  if(b.document){
-  if(b.operation!=="apply"||b.document.kind!=="invoice"||b.document.orderId!==b.orderId||!(/^[a-zA-Z0-9-]{8,80}$/).test(b.document.id)||b.document.pricingSnapshot||b.document.credits?.length||b.document.supplementaryFor)return fail("Invalid order invoice draft.");
+  if(b.operation!=="apply"||b.document.kind!=="invoice"||b.document.status==="draft"||b.document.orderId!==b.orderId||!(/^[a-zA-Z0-9-]{8,80}$/).test(b.document.id)||b.document.pricingSnapshot||b.document.credits?.length||b.document.supplementaryFor)return fail("Invalid order invoice draft.");
   const invalid=validateBillingDocument(b.document);if(invalid)return fail(invalid);
   creationFingerprint=Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",new TextEncoder().encode(JSON.stringify(b.document))))).map(n=>n.toString(16).padStart(2,"0")).join("");
   const existing=await db.prepare("SELECT sequence,id,data,cancelled FROM seiko_billing_documents WHERE id=?").bind(b.document.id).first<DocRow>();
@@ -72,7 +72,7 @@ export async function POST(request:Request){
  if(docs.some(d=>!d.pricingSnapshot))return fail("Link each existing invoice to a reviewed roster baseline before applying differences.",409);
  if(!delta.length)return fail("Nothing to adjust.");
  const negative=delta.filter(u=>u.amount<0),positive=delta.filter(u=>u.amount>0),zero=delta.filter(u=>u.amount===0);
- if(b.document&&(negative.length||!invoiceLinesMatch(pricingInvoiceLines(positive),b.document.lines)))return fail("Invoice quantities or rates do not match the latest unbilled order prices. Review the order brief; use order billing for reductions.",409);
+ if(b.document&&(negative.length||!invoiceLinesMatch(pricingInvoiceLines(positive),b.document.lines)))return fail("Invoice quantities, rates or tax details do not match the latest unbilled order prices. Review the order brief; use order billing for reductions.",409);
  if(b.document&&b.document.taxMode!==taxMode)return fail("Use the tax register of this order’s existing invoices.",409);
  if(b.updateInvoiceId){
   if(b.document||negative.length)return fail("Updating an original invoice supports additions only. Review reductions as credits.",409);

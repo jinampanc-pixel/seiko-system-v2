@@ -60,7 +60,7 @@ function load(path, imports = {}) { const exports = {}; vm.runInNewContext(ts.tr
   await form.getByRole('button',{name:'Edit Document',exact:true}).click();
   assert.equal(await form.getByLabel(uiLabel('Description',true),{exact:true}).inputValue(),'Uniform stitching');
   await page.setViewportSize({width:1440,height:1000});
-  await form.getByRole('button',{name:uiLabel('Save and print', true),exact:true}).click();
+  await form.getByRole('button',{name:uiLabel('Issue Invoice', true),exact:true}).click();
   await page.getByRole('dialog').getByRole('button',{name:uiLabel('Record payment', true),exact:true}).waitFor();
   let preview=page.frameLocator('iframe[title="Billing print preview" i]');
   assert.equal(await preview.locator('.copy').count(),2);

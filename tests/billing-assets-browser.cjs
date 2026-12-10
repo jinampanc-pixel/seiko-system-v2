@@ -83,7 +83,7 @@ module.exports=async({page,navigate,sqlite,base,printing})=>{
  await form.getByLabel(uiLabel('Include UPI', true),{exact:true}).check();
  await form.getByLabel(uiLabel('Include payment QR scanner', true),{exact:true}).check();
  await form.getByLabel(uiLabel('Rate ₹', true),{exact:true}).fill('500');
- await form.getByRole('button',{name:uiLabel('Save and print', true),exact:true}).click();
+ await form.getByRole('button',{name:uiLabel('Issue Invoice', true),exact:true}).click();
  const preview=page.getByRole('dialog').filter({has:page.getByRole('button',{name:uiLabel('Print', true),exact:true})});
  await preview.getByRole('combobox',{name:uiLabel('Print copies', true),exact:true}).selectOption('customer');
  const frame=page.frameLocator('iframe[title="Billing print preview" i]');

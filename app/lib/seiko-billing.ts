@@ -159,8 +159,12 @@ export function paymentsForInvoice(payments: SeikoPaymentRecord[], invoiceId: st
   return payments.reduce((sum, payment) => sum + Math.round(paymentAppliedToInvoice(payment, invoiceId)*100), 0)/100;
 }
 
+export function isIssuedInvoice(document: SeikoCommercialDocument) {
+  return document.kind === "invoice" && ["issued", "part_paid", "paid"].includes(document.status) && !document.deletedAt;
+}
+
 export function invoiceOutstanding(invoice: SeikoCommercialDocument, payments: SeikoPaymentRecord[]) {
-  if (invoice.kind !== "invoice" || invoice.status === "cancelled" || invoice.deletedAt) return 0;
+  if (!isIssuedInvoice(invoice)) return 0;
   return Math.max(0, roundMoney(documentTotals(invoice).total - paymentsForInvoice(payments, invoice.id)));
 }
 
@@ -189,7 +193,7 @@ export function amountInWords(value: number) {
 }
 
 export function billingStatus(document: SeikoCommercialDocument, payments: SeikoPaymentRecord[]) {
-  if (document.status === "cancelled" || document.kind !== "invoice") return document.status;
+  if (!isIssuedInvoice(document)) return document.status;
   return invoiceOutstanding(document, payments) === 0 ? "paid" : paymentsForInvoice(payments, document.id) > 0 ? "part_paid" : "issued";
 }
 
@@ -230,7 +234,7 @@ export function paymentAppliedToInvoice(payment: SeikoPaymentRecord, invoiceId: 
 export function allocateOrderPayments(documents: SeikoCommercialDocument[], payments: SeikoPaymentRecord[]) {
   const refunded=new Map<string,number>();
   for(const p of payments)if(p.refundOf&&p.amount<0)refunded.set(p.refundOf,(refunded.get(p.refundOf)||0)+Math.round(-p.amount*100));
-  const ordered = [...documents].filter(d => d.kind === "invoice" && d.status !== "cancelled" && !d.deletedAt).sort((a,b) => a.issueDate.localeCompare(b.issueDate) || (a.createdAt || "").localeCompare(b.createdAt || "") || a.number.localeCompare(b.number) || a.id.localeCompare(b.id));
+  const ordered = [...documents].filter(isIssuedInvoice).sort((a,b) => a.issueDate.localeCompare(b.issueDate) || (a.createdAt || "").localeCompare(b.createdAt || "") || a.number.localeCompare(b.number) || a.id.localeCompare(b.id));
   const direct=new Map<string,number>(),byOrder=new Map<string,SeikoCommercialDocument[]>(),cursor=new Map<string,number>();
   for(const p of payments)if(p.invoiceId)direct.set(p.invoiceId,(direct.get(p.invoiceId)||0)+Math.round(p.amount*100));
   for(const d of ordered){const group=byOrder.get(d.orderId)||[];group.push(d);byOrder.set(d.orderId,group);}
