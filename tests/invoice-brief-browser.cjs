@@ -13,6 +13,18 @@ module.exports=async({page,seed,navigate,order,sqlite})=>{
  assert.match(await form.locator('.billingLine').first().getByLabel(uiLabel('Item / Service', true),{exact:true}).inputValue(),/Agreed clothing package/i);assert.equal(await form.locator('.billingLine').first().getByLabel(uiLabel('Rate ₹', true),{exact:true}).inputValue(),'800');assert.equal(await form.locator('.billingLine').first().getByLabel(uiLabel('Quantity', true),{exact:true}).inputValue(),'1');
  assert.equal(await form.getByRole('region',{name:uiLabel('Order brief',true),exact:true}).count(),0);
  assert.equal(await form.getByLabel(uiLabel('Saved Client',true),{exact:true}).count(),0);
+ assert.equal(await form.getByRole('button',{name:uiLabel('Open Order Pricing & Billing Review',true),exact:true}).count(),0);
+ for (const text of ['Product Counts, Sizes & Specifications','Add Calculated Lines to This Draft','Calculate Prices for','Group by']) {
+  assert.equal(await form.getByText(uiLabel(text,true),{exact:true}).count(),0);
+ }
+ const settings=form.locator('.billingInvoiceSettings');
+ assert.equal(await settings.evaluate(el=>el.open),false);
+ assert.equal(await form.locator('.billingItems').evaluate(el=>Boolean(el.compareDocumentPosition(el.closest('form').querySelector('.billingInvoiceSettings')) & Node.DOCUMENT_POSITION_FOLLOWING)),true);
+ await settings.locator('summary').click();
+ assert.equal(await settings.getByRole('region',{name:'Signature and terms'}).isVisible(),true);
+ assert.equal(await settings.locator('details').count(),0);
+ await settings.locator('summary').click();
+
  const description=form.getByLabel(uiLabel('Description (optional)',true),{exact:true});
  await description.fill('Two complete sets');
  await form.frameLocator('iframe').getByText('Two complete sets',{exact:true}).first().waitFor();
