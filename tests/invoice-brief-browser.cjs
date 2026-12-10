@@ -10,29 +10,29 @@ module.exports=async({page,seed,navigate,order,sqlite})=>{
  await navigate('Billing');
  await page.locator('.billingCreateMenu>summary').click();await page.getByRole('button',{name:uiLabel('+ Invoice', true),exact:true}).click();
  const form=page.getByRole('dialog',{name:uiLabel('New invoice', true),exact:true});await form.getByLabel(uiLabel('Bill source', true),{exact:true}).selectOption(o.orderId);
- assert.match(await form.locator('.billingLine').first().getByLabel(uiLabel('Description', true),{exact:true}).inputValue(),/Agreed clothing package/i);assert.equal(await form.locator('.billingLine').first().getByLabel(uiLabel('Rate ₹', true),{exact:true}).inputValue(),'800');assert.equal(await form.locator('.billingLine').first().getByLabel(uiLabel('Quantity', true),{exact:true}).inputValue(),'1');
- const brief=form.getByRole('region',{name:uiLabel('Order brief', true),exact:true});await brief.getByRole('heading',{name:uiLabel('Order brief', false)}).waitFor();assert.match(await brief.innerText(),/800.00/);
- await form.getByRole('checkbox',{name:uiLabel('Include Notes',true),exact:true}).check();await form.getByLabel(uiLabel('Notes', true),{exact:true}).fill('Keep this half-written draft');
- await form.getByRole('button',{name:uiLabel('Open order pricing & billing review', true),exact:true}).click();const reviewService=page.locator('.servicePage');await reviewService.waitFor();await page.locator('.orderActionDialog').getByRole('button',{name:uiLabel('Close',true),exact:true}).click();await page.locator('.orderOverviewHeader').getByRole('button',{name:uiLabel('← Back', true),exact:true}).click();await form.waitFor();assert.equal(await form.getByLabel(uiLabel('Notes', true),{exact:true}).inputValue(),'Keep this half-written draft','return from master order preserves invoice draft');
-
- await form.locator('.billingLine').first().getByLabel(uiLabel('Description', true),{exact:true}).fill('Custom line already entered');await form.locator('.billingLine').first().getByLabel(uiLabel('Rate ₹', true),{exact:true}).fill('17');
- await brief.getByText(uiLabel('Product counts, sizes & specifications', true),{exact:true}).click();await brief.getByLabel(uiLabel('Order brief Group by', true),{exact:true}).selectOption('field:group');assert.match(await brief.innerText(),/Stores/);
- await brief.getByLabel(uiLabel('Order brief billing basis', true),{exact:true}).selectOption('delivered');assert.equal(await form.getByLabel(uiLabel('Notes', true),{exact:true}).inputValue(),'Keep this half-written draft');await brief.getByLabel(uiLabel('Order brief billing basis', true),{exact:true}).selectOption('eligible');
- await brief.getByText(uiLabel('Add calculated lines to this draft', true),{exact:true}).click();await brief.getByRole('checkbox').check();await brief.getByRole('button',{name:uiLabel('Add selected lines', true),exact:true}).click();
- assert.equal(await form.locator('.billingLine').count(),2);assert.equal(await form.locator('.billingLine').first().getByLabel(uiLabel('Description', true),{exact:true}).inputValue(),'Custom line already entered');assert.equal(await form.locator('.billingLine').first().getByLabel(uiLabel('Rate ₹', true),{exact:true}).inputValue(),'17');assert.equal(await form.getByLabel(uiLabel('Notes', true),{exact:true}).inputValue(),'Keep this half-written draft');assert.equal(await form.locator('.billingLine').nth(1).getByLabel(uiLabel('Quantity', true),{exact:true}).inputValue(),'1');assert.equal(await brief.getByRole('checkbox').count(),0);
- for(const width of [1366,768,390,360]){await page.setViewportSize({width,height:850});await brief.scrollIntoViewIfNeeded();assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);assert.equal(await form.evaluate(n=>n.scrollWidth<=n.clientWidth+1),true);if(process.env.INVOICE_BRIEF_SCREENSHOTS){await page.screenshot({path:process.env.INVOICE_BRIEF_SCREENSHOTS+`/brief-${width}.png`});}}
+ assert.match(await form.locator('.billingLine').first().getByLabel(uiLabel('Item / Service', true),{exact:true}).inputValue(),/Agreed clothing package/i);assert.equal(await form.locator('.billingLine').first().getByLabel(uiLabel('Rate ₹', true),{exact:true}).inputValue(),'800');assert.equal(await form.locator('.billingLine').first().getByLabel(uiLabel('Quantity', true),{exact:true}).inputValue(),'1');
+ assert.equal(await form.getByRole('region',{name:uiLabel('Order brief',true),exact:true}).count(),0);
+ assert.equal(await form.getByLabel(uiLabel('Saved Client',true),{exact:true}).count(),0);
+ const description=form.getByLabel(uiLabel('Description (optional)',true),{exact:true});
+ await description.fill('Two complete sets');
+ await form.frameLocator('iframe').getByText('Two complete sets',{exact:true}).first().waitFor();
+ for(const width of [1366,768,390,360]){
+  await page.setViewportSize({width,height:850});
+  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+  assert.equal(await form.evaluate(n=>n.scrollWidth<=n.clientWidth+1),true);
+ }
  await form.getByRole('button',{name:uiLabel('Cancel', true),exact:true}).click();
  await navigate('Orders');const issuingRow=page.locator('.orderRow').filter({hasText:'BRIEF-001'});await issuingRow.locator('summary[aria-label="Actions for BRIEF-001" i]').click();await issuingRow.locator('.orderMenuSection > summary').filter({hasText:'Billing & Documents'}).click();await issuingRow.getByRole('button',{name:uiLabel('Create invoice', true),exact:true}).click();
  const issuing=page.getByRole('dialog',{name:uiLabel('New invoice', true),exact:true});await issuing.getByLabel(uiLabel('Bill source', true),{exact:true}).selectOption(o.orderId);await issuing.getByRole('checkbox',{name:uiLabel('Include Notes',true),exact:true}).check();await issuing.getByLabel(uiLabel('Notes', true),{exact:true}).fill('Preserve invoice draft details');
  await issuing.locator('.billingLine').first().getByLabel(uiLabel('Rate ₹', true),{exact:true}).fill('1');await issuing.getByRole('button',{name:uiLabel('Issue Invoice', true),exact:true}).click();await issuing.getByRole('alert').filter({hasText:'differ from the agreed order prices'}).waitFor();assert.equal(await issuing.getByLabel(uiLabel('Notes', true),{exact:true}).inputValue(),'Preserve invoice draft details');
- await issuing.locator('.billingLine').first().getByLabel(uiLabel('Description', true),{exact:true}).fill('Custom class grouping');
+ await issuing.locator('.billingLine').first().getByLabel(uiLabel('Item / Service', true),{exact:true}).fill('Custom class grouping');
  await issuing.getByRole('button',{name:uiLabel('Save Draft',true),exact:true}).click();
  await issuing.getByText(/Invoice draft saved in this browser/).waitFor();
  assert.equal(sqlite.prepare("SELECT COUNT(*) n FROM seiko_billing_documents WHERE json_extract(data,'$.orderId')=?").get(o.orderId).n,0);
  await issuing.getByRole('button',{name:uiLabel('Cancel',true),exact:true}).click();
  await navigate('Billing');await page.locator('.billingCreateMenu>summary').click();await page.getByRole('button',{name:uiLabel('+ Invoice',true),exact:true}).click();
  await issuing.getByLabel(uiLabel('Bill source',true),{exact:true}).selectOption(o.orderId);
- assert.equal(await issuing.locator('.billingLine').first().getByLabel(uiLabel('Description',true),{exact:true}).inputValue(),'Custom class grouping');
+ assert.equal(await issuing.locator('.billingLine').first().getByLabel(uiLabel('Item / Service',true),{exact:true}).inputValue(),'Custom class grouping');
  assert.equal(await issuing.locator('.billingLine').first().getByLabel(uiLabel('Rate ₹',true),{exact:true}).inputValue(),'1');
  await issuing.locator('.billingLine').first().getByLabel(uiLabel('Rate ₹', true),{exact:true}).fill('800');await issuing.getByRole('button',{name:uiLabel('Issue Invoice', true),exact:true}).click();await issuing.waitFor({state:'hidden'});await page.getByRole('dialog').getByRole('button',{name:uiLabel('Close', true),exact:true}).click();
  const saved=JSON.parse(sqlite.prepare("SELECT data FROM seiko_billing_documents WHERE json_extract(data,'$.orderId')=?").get(o.orderId).data);assert.equal(saved.notes,'Preserve invoice draft details');assert.equal(saved.pricingSnapshot.units.length,1);assert.equal(saved.lines[0].description,'Custom class grouping');assert.equal(sqlite.prepare("SELECT COUNT(*) n FROM seiko_billing_documents WHERE json_extract(data,'$.orderId')=?").get(o.orderId).n,1);

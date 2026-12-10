@@ -327,10 +327,12 @@ test("billing totals and refreshed invoice status use payment history without re
 
 test("A4 output has named copies, updated balance, escaped content and receipt references", () => {
   const bill = { ...invoice(), number: "INV-2026-00001", clientName: '<script>alert("x")</script>' };
+  bill.lines = bill.lines.map(line => ({...line, detail:"Two sets <each>"}));
   const payments = [{ ...payment("payment-01", 100), receiptNumber: "RCP-2026-00001" }];
   const html = printing.billingPrintHtml(bill, payments, "both");
   assert.equal((html.match(/<article class="copy /g) || []).length, 2);
   assert.match(html, /size:A4 portrait/); assert.match(html, /Original for Recipient/); assert.match(html, /Duplicate for Supplier/);
+  assert.ok(html.includes('<div class="invoiceItemDetail">Two sets &lt;each&gt;</div>'));
   assert.match(html, /₹150.00/); assert.doesNotMatch(html, /<script>/);
   assert.equal((printing.billingPrintHtml(bill, payments, "customer").match(/<article/g) || []).length, 1);
   assert.match(printing.billingPrintHtml(bill, payments, "separate"), /body class="separate"/);

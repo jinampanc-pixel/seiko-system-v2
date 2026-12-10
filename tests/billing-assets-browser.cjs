@@ -74,7 +74,7 @@ module.exports=async({page,navigate,sqlite,base,printing})=>{
 
  await form.getByLabel(uiLabel('Payment due', true),{exact:true}).selectOption('date');
  await form.getByLabel(uiLabel('Payment due date', true),{exact:true}).fill('2027-01-31');
- await form.getByText(uiLabel('Signature & terms on this document', true),{exact:true}).click();
+ await form.locator('.billingInvoiceSettings > summary').click();
  await form.getByLabel(uiLabel('Saved signatory', true),{exact:true}).selectOption(stored.signatories[0].id);
  await form.getByLabel(uiLabel('Include signature image', true),{exact:true}).check();
  await form.getByLabel(uiLabel('Include signing date', true),{exact:true}).check();
@@ -131,10 +131,11 @@ assert.deepEqual(document.signatory.layout,stored.signatories[0].layout);
  await amendment.getByLabel(uiLabel('Attn / contact person', true),{exact:true}).fill('Amended contact');
  await amendment.getByLabel(uiLabel('Client phone *', true),{exact:true}).fill('9876543210');
  await amendment.getByLabel(uiLabel('Billing address', true),{exact:true}).fill('Amended school address');
+ await amendment.locator('.billingInvoiceSettings > summary').click();
  await amendment.getByLabel(uiLabel('Business phone', true),{exact:true}).fill('1111111111');
  await amendment.getByRole('button',{name:uiLabel('Use saved business & payment details', true),exact:true}).click();
  assert.equal(await amendment.getByLabel(uiLabel('Business phone', true),{exact:true}).inputValue(),'9999999999');
- await amendment.locator('summary').filter({hasText:/Signature & Terms on This Document/i}).click();await amendment.locator('.documentSignatoryEditor>summary').click();const customSignatory=amendment.locator('.documentSignatoryEditor');await customSignatory.getByLabel('Signatory Name',{exact:true}).fill('Document-specific Signatory');await customSignatory.getByLabel('Designation',{exact:true}).fill('Document Approver');const customPosition=customSignatory.getByRole('button',{name:/Position signature/i});await customPosition.focus();await customPosition.press('ArrowDown');
+ const customSignatory=amendment.locator('.documentSignatoryEditor');await customSignatory.getByLabel('Signatory Name',{exact:true}).fill('Document-specific Signatory');await customSignatory.getByLabel('Designation',{exact:true}).fill('Document Approver');const customPosition=customSignatory.getByRole('button',{name:/Position signature/i});await customPosition.focus();await customPosition.press('ArrowDown');
  await amendment.getByLabel(uiLabel('Include bank details', true),{exact:true}).check();
  await amendment.getByLabel(uiLabel('Include UPI', true),{exact:true}).check();
  await amendment.getByLabel(uiLabel('Include payment QR scanner', true),{exact:true}).check();

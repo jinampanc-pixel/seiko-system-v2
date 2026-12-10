@@ -47,7 +47,7 @@ function load(path, imports = {}) { const exports = {}; vm.runInNewContext(ts.tr
   await form.getByRole('button',{name:uiLabel('Save client', true),exact:true}).click();
   assert.notEqual(await form.getByLabel(uiLabel('Saved client', true),{exact:true}).inputValue(),'');
   assert.equal(await form.getByLabel(uiLabel('Client name *', true),{exact:true}).inputValue(),'Standalone customer');
-  await form.getByLabel(uiLabel('Description', true),{exact:true}).fill('Uniform stitching');
+  await form.getByLabel(uiLabel('Item / Service', true),{exact:true}).fill('Uniform stitching');
   await form.getByLabel(uiLabel('Quantity', true),{exact:true}).fill('2'); await form.getByLabel(uiLabel('Rate ₹', true),{exact:true}).fill('125');
   const liveFrame = form.frameLocator('iframe[title="Live Document Preview"]');
   await liveFrame.getByText('Uniform stitching',{exact:true}).first().waitFor();
@@ -58,7 +58,7 @@ function load(path, imports = {}) { const exports = {}; vm.runInNewContext(ts.tr
   await form.getByRole('button',{name:'Live Preview',exact:true}).click();
   await form.locator('.billingLivePreview').waitFor({state:'visible'});
   await form.getByRole('button',{name:'Edit Document',exact:true}).click();
-  assert.equal(await form.getByLabel(uiLabel('Description',true),{exact:true}).inputValue(),'Uniform stitching');
+  assert.equal(await form.getByLabel(uiLabel('Item / Service',true),{exact:true}).inputValue(),'Uniform stitching');
   await page.setViewportSize({width:1440,height:1000});
   await form.getByRole('button',{name:uiLabel('Issue Invoice', true),exact:true}).click();
   await page.getByRole('dialog').getByRole('button',{name:uiLabel('Record payment', true),exact:true}).waitFor();
