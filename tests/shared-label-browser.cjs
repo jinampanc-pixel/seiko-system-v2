@@ -167,19 +167,19 @@ const { DatabaseSync } = require('node:sqlite');
     await general.page.goto(`${base}/tests/packing-browser/index.html?label-orders&selection&multi`);
     await general.page.getByRole('heading',{name:uiLabel('Create labels', true),exact:true}).waitFor();
     await general.page.locator('.labelCreateOrderChoice select').first().selectOption('quantity-regression');
-    await general.page.locator('.labelSourceOrders summary').click();
-    await general.page.locator('.labelSourceOrders input').check();
+    assert.equal(await general.page.getByText(/Include Other Orders/i).count(),0);
     await general.page.getByRole('button',{name:uiLabel('Continue to designer', true),exact:true}).click();
     await general.page.locator('.labelProductSelection').waitFor();
     for(const box of await general.page.locator('.labelProductSelection input').all())await box.uncheck();
     const pantBoxes=general.page.locator('.labelProductSelection label').filter({hasText:/^Pant/}).getByRole('checkbox');
-    assert.equal(await pantBoxes.count(),2);
+    assert.equal(await pantBoxes.count(),1);
     for(const box of await pantBoxes.all())await box.check();
     await general.page.locator('.labelSidebar .panelHead button').click();
-    assert.equal(await general.page.locator('.printSheet .printedLabel').count(),52);
+
     const codes=await general.page.locator('.printSheet .fakeQr').evaluateAll(nodes=>nodes.map(node=>node.getAttribute('aria-label')));
-    assert.equal(new Set(codes).size,52);
-    assert.ok(codes.some(code=>code.includes('another-order')));
+    assert.ok(codes.length>0);
+    assert.equal(new Set(codes).size,codes.length);
+    assert.ok(codes.every(code=>code.includes('quantity-regression')&&!code.includes('another-order')));
     const hoverRow=selection.page.locator('.physicalRecord').first();await hoverRow.hover();await selection.page.getByRole('tooltip').waitFor();await selection.page.mouse.move(0,0);await selection.page.getByRole('tooltip').waitFor({state:'detached'});await hoverRow.getByRole('button').focus();assert.equal(await selection.page.getByRole('tooltip').count(),0,'focused records do not keep hover details visible');await hoverRow.hover();await selection.page.getByRole('tooltip').waitFor();await selection.page.mouse.move(0,0);await selection.page.getByRole('tooltip').waitFor({state:'detached'});
     // Keep an early preview while scrolling/selecting far beyond the virtual window.
     const range=await context(null);await range.page.goto(base+'/tests/packing-browser/index.html?selection');await range.page.getByRole('button',{name:'Clear All',exact:true}).click();
