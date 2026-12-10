@@ -1,5 +1,6 @@
 .orderOverviewHeader{padding-bottom:12px;border-bottom:1px solid var(--line,#c29d65)}
-.orderOverviewHeader>.appBackControl{padding:0;min-height:44px;font-size:14px}
+.orderOverviewNavigation{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px}
+.orderOverviewNavigation>.appBackControl{padding:0;min-height:44px;font-size:14px}
 .orderOverviewTitle{display:flex;align-items:center;justify-content:space-between;gap:16px;margin:0 0 12px}
 .orderOverviewTitle small{font-size:12px}.orderOverviewTitle h1{font-size:25px;line-height:1.25;margin:3px 0 0;overflow-wrap:anywhere}
 .orderOverviewActions{display:flex;gap:8px;align-items:center;flex:none}
