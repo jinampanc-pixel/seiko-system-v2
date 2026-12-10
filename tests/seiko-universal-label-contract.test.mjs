@@ -34,7 +34,7 @@ test("package contents support flow, inline and separately movable rows", () => 
   assert.match(packing, /<option value="flow">Flow rows<\/option>/i);
   assert.match(packing, /<option value="inline">Inline<\/option>/);
   assert.match(packing, /<option value="separate">Separate movable rows<\/option>/i);
-  assert.match(packing, /`package_row:\$\{index\}`/);
+  assert.match(packing, /`product_row:\$\{product.id\}`/);
   assert.match(packing, /packagePresentation\.delimiter/);
 });
 

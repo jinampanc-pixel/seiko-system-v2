@@ -37,7 +37,7 @@ type ProductRule = {
   specificationAliases: Record<string, string>;
 };
 type PresentationRules = Record<string, ProductRule>;
-type InfoKey = "client" | "package_contents" | "trace_person_position" | "order" | `field:${string}` | `package_row:${number}` | `quantity:${string}` | `text:${string}`;
+type InfoKey = "client" | "package_contents" | "trace_person_position" | "order" | `field:${string}` | `package_row:${number}` | `product_row:${string}` | `quantity:${string}` | `text:${string}`;
 type LabelItem = {
   id: string;
   field: InfoKey;
@@ -108,13 +108,11 @@ type SavedLayout = {
 };
 
 const PACKING_OUTPUT = PHYSICAL_OUTPUT_PROFILES.label50x25;
-const PACKING_ROLL = PHYSICAL_OUTPUT_PROFILES.roll50x25TwoAcross;
-const PIXRA_ROLL = PHYSICAL_OUTPUT_PROFILES.pixra107x25TwoAcross;
-const PACKING_ROLL_PREFERENCE = "jinam:seiko:packing-print-roll";
+const PACKING_ROLL = PHYSICAL_OUTPUT_PROFILES.pixra107x25TwoAcross;
 const LABEL_W = PACKING_OUTPUT.widthMm;
 const LABEL_H = PACKING_OUTPUT.heightMm;
 const PACKAGE_FIELD: InfoKey = "package_contents";
-const DEFAULT_PACKAGE_PRESENTATION: PackagePresentation = { matchMode: "any", layoutMode: "flow", delimiter: " / " };
+const DEFAULT_PACKAGE_PRESENTATION: PackagePresentation = { matchMode: "any", layoutMode: "separate", delimiter: " / " };
 const presentationKey = (businessId: string, orderId: string) => `jinam:${businessId}:packing-person-presentation:${orderId}`;
 const packagePresentationKey = (businessId: string, orderId: string) => `jinam:${businessId}:packing-person-package-layout:${orderId}`;
 const taskKey = (businessId: string) => `jinam:${businessId}:labels:tasks-v1`;
@@ -122,7 +120,7 @@ const layoutKey = (businessId: string) => `jinam:${businessId}:labels:templates-
 const openTaskKey = (businessId: string) => `jinam:${businessId}:labels:open-task`;
 const hasValue = (value: unknown) => value !== undefined && value !== null && String(value).trim() !== "";
 const clamp = (value: number, min: number, max: number) => Math.min(max, Math.max(min, value));
-const isPackageField = (field: InfoKey) => field === PACKAGE_FIELD || field.startsWith("package_row:");
+const isPackageField = (field: InfoKey) => field === PACKAGE_FIELD || (field.startsWith("package_row:") || field.startsWith("product_row:"));
 
 function defaultRule(order: SeikoOrder, product: ProductPolicy): ProductRule {
   const measurements = order.measurements.filter(item => item.appliesTo.includes(product.id) && item.name.trim());
@@ -165,7 +163,7 @@ function loadPackagePresentation(businessId: string, orderId: string, referenceO
   if(referenceOnly)return {...DEFAULT_PACKAGE_PRESENTATION,matchMode:"any"};
   try {
     const saved = JSON.parse(readLabelStorage(packagePresentationKey(businessId, orderId)) || "null") as Partial<PackagePresentation> | null;
-    return { matchMode: saved ? (saved.matchMode === "any" ? "any" : "all") : "any", layoutMode: saved?.layoutMode === "inline" || saved?.layoutMode === "separate" ? saved.layoutMode : "flow", delimiter: saved?.delimiter || DEFAULT_PACKAGE_PRESENTATION.delimiter };
+    return { matchMode: saved ? (saved.matchMode === "any" ? "any" : "all") : "any", layoutMode: saved?.layoutMode === "flow" || saved?.layoutMode === "inline" || saved?.layoutMode === "separate" ? saved.layoutMode : DEFAULT_PACKAGE_PRESENTATION.layoutMode, delimiter: saved?.delimiter || DEFAULT_PACKAGE_PRESENTATION.delimiter };
   } catch { return DEFAULT_PACKAGE_PRESENTATION; }
 }
 
@@ -222,6 +220,7 @@ export function buildPersonRecords(order: SeikoOrder, rules: PresentationRules, 
   const secondField = order.fields[1];
   return active.map((record, sourceIndex) => {
     const lines: string[] = [];
+    const productRows: Record<string, string> = {};
     const packageProducts: string[] = [];
     for (const product of order.products.filter(product => product.name.trim())) {
       const rule = rules[product.id] || defaultRule(order, product);
@@ -232,12 +231,13 @@ export function buildPersonRecords(order: SeikoOrder, rules: PresentationRules, 
       if (!text.trim()) continue;
       packageProducts.push(product.name);
       lines.push(text);
+      productRows[`product_row:${product.id}`] = text;
     }
     return {
       id: record.recordId,
       name: String(record.values[`field:${firstField?.id}`] || record.personId || record.recordId),
       group: String(record.values[`field:${secondField?.id}`] || ""),
-      values: { ...Object.fromEntries(order.products.map(product => [`quantity:${product.id}`, included.includes(product.id) ? quantities.get(record.recordId)?.[product.id] || 0 : 0])), ...record.values, person_id: record.personId, ...Object.fromEntries(order.products.filter(product => included.includes(product.id) && (quantities.get(record.recordId)?.[product.id] || 0) > 0).flatMap(product => product.specifications.filter(spec => spec.role !== "asset").map(spec => [`spec:${spec.id}`, specificationForRecord(spec,record)]))) },
+      values: { ...productRows, ...Object.fromEntries(order.products.map(product => [`quantity:${product.id}`, included.includes(product.id) ? quantities.get(record.recordId)?.[product.id] || 0 : 0])), ...record.values, person_id: record.personId, ...Object.fromEntries(order.products.filter(product => included.includes(product.id) && (quantities.get(record.recordId)?.[product.id] || 0) > 0).flatMap(product => product.specifications.filter(spec => spec.role !== "asset").map(spec => [`spec:${spec.id}`, specificationForRecord(spec,record)]))) },
       sourceIndex,
       packageText: packagePresentation.layoutMode === "inline" ? lines.join(packagePresentation.delimiter || " / ") : lines.join("\n"),
       packageLines: lines,
@@ -257,7 +257,7 @@ export function buildSourcePersonRecords(sourceModel: ReturnType<typeof labelSou
         specificationAliases: Object.fromEntries(product.specifications.map(spec => [spec.id, rule.specificationAliases[sourceModel.specificationId(source,spec.id)]])),
       }];
     })) as PresentationRules;
-    return buildPersonRecords(source,sourceRules,packagePresentation).map(record => ({...record,id:sourceModel.scoped(source,record.id),values:{...sourceModel.values(source,record.values),...Object.fromEntries(source.products.map(product=>[`quantity:${sourceModel.productId(source,product.id)}`,record.values[`quantity:${product.id}`]||0]))},sourceOrderId:source.orderId,sourceOrderNo:source.details.orderNo,sourceClient:source.details.clientName}));
+    return buildPersonRecords(source,sourceRules,packagePresentation).map(record => ({...record,id:sourceModel.scoped(source,record.id),values:{...sourceModel.values(source,record.values),...Object.fromEntries(source.products.map(product=>[`quantity:${sourceModel.productId(source,product.id)}`,record.values[`quantity:${product.id}`]||0])),...Object.fromEntries(source.products.map(product=>[`product_row:${sourceModel.productId(source,product.id)}`,record.values[`product_row:${product.id}`]||""]))},sourceOrderId:source.orderId,sourceOrderNo:source.details.orderNo,sourceClient:source.details.clientName}));
   });
 }
 
@@ -282,13 +282,23 @@ function fieldValue(order: SeikoOrder, record: PersonRecord, key: InfoKey, index
   return String(record.values[key] ?? "");
 }
 
-function defaultItems(order: SeikoOrder): LabelItem[] {
+function separateProductBoxes(products: ProductPolicy[], box: Pick<LabelItem, "x" | "y" | "w" | "h" | "font">): LabelItem[] {
+  return products.map((product, index) => ({
+    id: crypto.randomUUID(), field: `product_row:${product.id}`, label: product.name, printedLabel: "",
+    x: box.x, y: box.y + index * box.h / products.length, w: box.w,
+    h: box.h / products.length, font: box.font, bold: false, showLabel: false,
+  }));
+}
+
+function defaultItems(order: SeikoOrder, rules: PresentationRules = {}, layout = DEFAULT_PACKAGE_PRESENTATION.layoutMode): LabelItem[] {
   const name = order.fields[0];
   const group = order.fields[1];
   const items: LabelItem[] = [{ id: crypto.randomUUID(), field: "client", label: "Client", printedLabel: "Client", x: 1.8, y: 1.3, w: 32, h: 3.2, font: 6.5, showLabel: false, bold: true }];
   if (name) items.push({ id: crypto.randomUUID(), field: `field:${name.id}`, label: name.name, printedLabel: name.name, x: 1.8, y: 5, w: 31, h: 5.6, font: 11, showLabel: false, bold: true });
   if (group) items.push({ id: crypto.randomUUID(), field: `field:${group.id}`, label: group.name, printedLabel: group.name, x: 34, y: 4.8, w: 14, h: 6, font: 13, showLabel: false, bold: true });
-  items.push({ id: crypto.randomUUID(), field: PACKAGE_FIELD, label: "Package Contents", printedLabel: "Package Contents", x: 1.8, y: 11.5, w: 46.4, h: 11.6, font: 7.25, showLabel: false, bold: false });
+  const packageBox: LabelItem = { id: crypto.randomUUID(), field: PACKAGE_FIELD, label: "Package Contents", printedLabel: "Package Contents", x: 1.8, y: 11.5, w: 46.4, h: 11.6, font: 7.25, showLabel: false, bold: false };
+  const products = order.products.filter(product => product.name.trim() && (rules[product.id] || defaultRule(order, product)).included);
+  items.push(...(layout === "separate" && products.length ? separateProductBoxes(products, packageBox) : [packageBox]));
   items.push({ id: crypto.randomUUID(), field: "trace_person_position", label: "Label Number / Total", printedLabel: "Label", x: 39, y: 1.3, w: 9, h: 3.2, font: 6, showLabel: false, bold: true });
   return items;
 }
@@ -326,7 +336,7 @@ function migrateItems(order: SeikoOrder, raw: unknown): LabelItem[] {
     let mapped: InfoKey | "" = "";
     if (field.startsWith("text:") || field.startsWith("quantity:")) mapped = field as InfoKey;
     else if (field === "client") mapped = "client";
-    else if (field.startsWith("package_row:")) mapped = field as InfoKey;
+    else if (field.startsWith("package_row:") || field.startsWith("product_row:")) mapped = field as InfoKey;
     else if (field === "product_summary" || field === "package_contents" || field.startsWith("product_name:") || field.startsWith("measurement:") || field.startsWith("package_product:") || field.includes("__packing_product_slot_")) mapped = PACKAGE_FIELD;
     else if (field === "trace_person_position") mapped = "trace_person_position";
     else if (field === "order") mapped = "order";
@@ -392,7 +402,7 @@ export function PackingPersonLabelDesigner({ businessId, order: primaryOrder, so
   const [packagePresentation, setPackagePresentation] = useState(() => openedTask?.packagePresentation || loadPackagePresentation(businessId, order.orderId, referenceOnly));
   const quantities = useMemo(() => new Map(sourceModel.sources.flatMap(source => [...packingQuantities(source)].map(([id,values]) => [sourceModel.scoped(source,id),Object.fromEntries(Object.entries(values).map(([id,qty]) => [sourceModel.productId(source,id),qty]))] as const))), [sourceModel]);
   const records = useMemo(() => buildSourcePersonRecords(sourceModel,rules,packagePresentation).filter(record=>!initialRecordIds?.length||initialRecordIds.includes(record.id)), [sourceModel,rules,packagePresentation,initialRecordIds]);
-  const [items, rawSetItems] = useState<LabelItem[]>(() => openedTask ? migrateItems(order, openedTask.items) : defaultItems(order).map(item=>referenceOnly?{...constrainBox(item),textSized:true}:constrainBox(item)));
+  const [items, rawSetItems] = useState<LabelItem[]>(() => openedTask ? migrateItems(order, openedTask.items) : defaultItems(order, rules, packagePresentation.layoutMode).map(item=>referenceOnly?{...constrainBox(item),textSized:true}:constrainBox(item)));
   const [edited,setEdited]=useState(false);
   const [savedSignature,setSavedSignature]=useState<string|null>(null);
   const [unretained,setUnretained]=useState(false);
@@ -477,15 +487,6 @@ export function PackingPersonLabelDesigner({ businessId, order: primaryOrder, so
   const [draftRules, setDraftRules] = useState(rules);
   const [draftPresentation, setDraftPresentation] = useState(packagePresentation);
   const [printReady, setPrintReady] = useState(false);
-  const [usePixraRoll, setUsePixraRoll] = useState(false);
-  const printRoll = usePixraRoll ? PIXRA_ROLL : PACKING_ROLL;
-  useEffect(() => {
-    setUsePixraRoll(window.localStorage.getItem(PACKING_ROLL_PREFERENCE) === PIXRA_ROLL.id);
-  }, []);
-  const selectPixraRoll = (enabled: boolean) => {
-    setUsePixraRoll(enabled);
-    window.localStorage.setItem(PACKING_ROLL_PREFERENCE, enabled ? PIXRA_ROLL.id : PACKING_ROLL.id);
-  };
   const [testPrint, setTestPrint] = useState(false);
   const [printBusy, setPrintBusy] = useState(false);
   const [notice, setNotice] = useState("");
@@ -522,10 +523,17 @@ export function PackingPersonLabelDesigner({ businessId, order: primaryOrder, so
   const apply = () => {
     setEdited(true); setRules(Object.fromEntries(Object.entries(draftRules).map(([id,rule])=>[id,draftItems.some(item=>item.field===`quantity:${id}`)?{...rule,showQuantity:false}:rule]))); setPackagePresentation(draftPresentation);
     let nextItems=draftItems;
-    if ((draftPresentation.layoutMode !== packagePresentation.layoutMode || (draftPresentation.layoutMode === "separate" && items.filter(item => isPackageField(item.field)).length !== draftProducts.length)) && draftItems.some(item => isPackageField(item.field))) {
-      const others = draftItems.filter(item => !isPackageField(item.field)); const box = packageBounds(draftItems);
-      const count = draftPresentation.layoutMode === "separate" ? Math.max(1, draftProducts.length) : 1;
-      nextItems=[...others, ...Array.from({ length: count }, (_, index) => ({ id: crypto.randomUUID(), field: (count === 1 && draftPresentation.layoutMode !== "separate" ? PACKAGE_FIELD : `package_row:${index}`) as InfoKey, label: count === 1 ? "Package Contents" : `Package row ${index + 1}`, printedLabel: "", x: box.x, y: box.y + index * box.h / count, w: box.w, h: box.h / count, font: box.font, bold: false, showLabel: false }))];
+    const packageItems = draftItems.filter(item => isPackageField(item.field));
+    const keepLegacyRows = packagePresentation.layoutMode === "separate" && packageItems.every(item => item.field.startsWith("package_row:")) && packageItems.length === draftProducts.length;
+    if (packageItems.length && draftPresentation.layoutMode === "separate" && !keepLegacyRows) {
+      const box = packageBounds(packageItems);
+      const productBoxes = separateProductBoxes(draftProducts, box);
+      nextItems = [...draftItems.filter(item => !isPackageField(item.field)), ...productBoxes.map(productBox =>
+        packageItems.find(item => item.field === productBox.field) || productBox)];
+    } else if (draftPresentation.layoutMode !== "separate" && packageItems.some(item => item.field !== PACKAGE_FIELD)) {
+      nextItems = [...draftItems.filter(item => !isPackageField(item.field)), {
+        ...packageItems[0], ...packageBounds(packageItems), field: PACKAGE_FIELD, label: "Package Contents",
+      }];
     }
     setItems(nextItems); closeDrawer();
   };
@@ -606,17 +614,10 @@ export function PackingPersonLabelDesigner({ businessId, order: primaryOrder, so
       return <div key={option.key} className={item ? "enabled" : ""}><label className="physicalFieldToggle"><input type="checkbox" checked={!!item} onChange={() => toggleInfo(option.key as InfoKey)}/><b>{option.label}</b></label><p className="physicalFieldExample">{sample || "No value in this record"}</p>{item && <div className="physicalFieldSettings"><label><input type="checkbox" checked={item.showLabel} onChange={e => change({ showLabel: e.target.checked })}/>Print Field Name</label>{item.showLabel && <label>Printed Field Name<input aria-label={`${option.label} Printed Caption`} value={item.printedLabel} onChange={e => change({ printedLabel: e.target.value })}/></label>}<label><input type="checkbox" checked={item.bold} onChange={e => change({ bold: e.target.checked })}/>Bold Text</label></div>}</div>;
     })}<button type="button" onClick={()=>{const id=crypto.randomUUID();setDraftItems([...draftItems,{id,field:`text:${id}`,label:"Free Text",printedLabel:"",text:"Text",...freePlacement(draftItems,"client"),font:7,showLabel:false,bold:false}]);}}>+ Free Text</button>{draftItems.filter(item=>item.field.startsWith("text:")).map(item=><div key={item.id}><label>Free Text<input aria-label="Free Text Content" value={item.text||""} onChange={event=>setDraftItems(draftItems.map(other=>other.id===item.id?{...other,text:event.target.value}:other))}/></label><button type="button" onClick={()=>setDraftItems(draftItems.filter(other=>other.id!==item.id))}>Remove Text</button></div>)}</div><h4>Products</h4><label className="physicalMatchChoices"><span>Include People With</span><select aria-label="Include People With" value={draftPresentation.matchMode || "all"} onChange={event => setDraftPresentation(old => ({ ...old, matchMode: event.target.value as "any" | "all" }))}><option value="any">Any Selected Product</option><option value="all">All Selected Products</option></select></label><div className="physicalLayoutOptions"><label>Product Layout<select value={draftPresentation.layoutMode} onChange={e => setDraftPresentation(old => ({ ...old, layoutMode: e.target.value as PackageLayoutMode }))}><option value="flow">Flow Rows</option><option value="inline">Inline</option><option value="separate">Separate Movable Rows</option></select></label>{draftPresentation.layoutMode === "inline" && <label>Separator<input value={draftPresentation.delimiter} onChange={e => setDraftPresentation(old => ({ ...old, delimiter: e.target.value }))}/></label>}</div>
       <div className="physicalPackageExample"><b>Formatting Preview{draftExample ? ` · ${draftExample.name}` : ""}</b><p>{draftExample?.packageText || "No person matches this product selection and matching rule."}</p><small>{draftPresentation.layoutMode === "separate" ? "Each product becomes its own movable text box on the canvas." : "Products share one text box on the canvas."}</small></div>
-      <div className="packingPresentationRules">{order.products.filter(product => product.name.trim()).map(product => { const rule = draftRules[product.id] || defaultRule(order, product); const measurements = order.measurements.filter(item => item.appliesTo.includes(product.id) && item.name.trim()); const specs = product.specifications.filter(item => item.name.trim() && item.role !== "asset"); const values=[...quantities.values()].map(row=>row[product.id]||0); const quantityItem=draftItems.find(item=>item.field===`quantity:${product.id}`); const quantityVisible=!!quantityItem||rule.showQuantity; return <section className="labelProductContent" key={product.id}><label className="labelProductToggle"><input type="checkbox" checked={rule.included} onChange={event=>updateRule(product.id,{included:event.target.checked})}/><b>{product.name}</b><small>{values.reduce((a,b)=>a+b,0)} Pieces · {values.filter(qty=>qty>0).length} People</small></label>{rule.included && <div className="packingRuleBody"><label><span>Printed Product Name</span><input value={rule.alias} onChange={event => updateRule(product.id, { alias: event.target.value })}/></label><label><span>Format</span><select value={rule.displayMode} onChange={event => updateRule(product.id, { displayMode: event.target.value as DisplayMode })}><option value="name_details">Name: Details</option><option value="name_space_details">Name Details</option><option value="details_only">Details Only</option><option value="name_only">Name Only</option></select></label><label><span>Primary Measurement</span><select value={rule.primaryMeasurementId} onChange={event => updateRule(product.id, { primaryMeasurementId: event.target.value })}><option value="">None</option>{measurements.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}</select></label><div className="labelQuantityFormatting"><label className="packingCheck"><input type="checkbox" aria-label={`${product.name} Quantity`} checked={quantityVisible} onChange={event => changeQuantity(product, event.target.checked)}/><b>Show Quantity</b></label>{quantityVisible && <div className="physicalFieldSettings"><label><input type="checkbox" checked={quantityItem?.showLabel ?? true} onChange={event=>changeQuantity(product,true,{showLabel:event.target.checked})}/>Print Field Name</label><label><input type="checkbox" checked={quantityItem?.bold ?? false} onChange={event=>changeQuantity(product,true,{bold:event.target.checked})}/>Bold Text</label>{(quantityItem?.showLabel ?? true) && <label>Printed Field Name<input aria-label={`${product.name} Quantity Printed Caption`} value={quantityItem?.printedLabel ?? "Qty"} onChange={event=>changeQuantity(product,true,{printedLabel:event.target.value})}/></label>}</div>}</div>{measurements.length > 0 && <div className="packingDetailRules"><b>Measurements</b>{measurements.map(measurement => <div className="packingMeasurementRow" key={measurement.id}><input aria-label={`${measurement.name} Printed Name`} value={rule.measurementAliases[measurement.id] || measurement.name} onChange={event => updateRule(product.id, { measurementAliases: { ...rule.measurementAliases, [measurement.id]: event.target.value } })}/><select aria-label={`${measurement.name} Display Rule`} value={rule.measurementModes[measurement.id] || "never"} onChange={event => updateRule(product.id, { measurementModes: { ...rule.measurementModes, [measurement.id]: event.target.value as ConditionalMode } })}><option value="never">Never</option><option value="when_present">When Present</option><option value="always">Always</option></select></div>)}</div>}{specs.length > 0 && <div className="packingDetailRules"><b>Attributes / Specifications</b>{specs.map(spec => <div className="packingMeasurementRow" key={spec.id}><input aria-label={`${spec.name} Printed Name`} value={rule.specificationAliases[spec.id] || spec.name} onChange={event => updateRule(product.id, { specificationAliases: { ...rule.specificationAliases, [spec.id]: event.target.value } })}/><select aria-label={`${spec.name} Display Rule`} value={rule.specificationModes[spec.id] || "never"} onChange={event => updateRule(product.id, { specificationModes: { ...rule.specificationModes, [spec.id]: event.target.value as ConditionalMode } })}><option value="never">Never</option><option value="when_present">When Present</option><option value="always">Always</option></select></div>)}</div>}</div>}</section>; })}</div>
+      <div className="packingPresentationRules">{order.products.filter(product => product.name.trim()).map(product => { const rule = draftRules[product.id] || defaultRule(order, product); const measurements = order.measurements.filter(item => item.appliesTo.includes(product.id) && item.name.trim()); const specs = product.specifications.filter(item => item.name.trim() && item.role !== "asset"); const values=[...quantities.values()].map(row=>row[product.id]||0); const quantityItem=draftItems.find(item=>item.field===`quantity:${product.id}`); const quantityVisible=!!quantityItem||rule.showQuantity; return <section className="labelProductContent" key={product.id}><label className="labelProductToggle"><input type="checkbox" checked={rule.included} onChange={event=>updateRule(product.id,{included:event.target.checked})}/><b>{product.name}</b><small>{values.reduce((a,b)=>a+b,0)} Pieces · {values.filter(qty=>qty>0).length} People</small></label>{rule.included && <div className="packingRuleBody"><label><span>Printed Product Name</span><input value={rule.alias} onChange={event => updateRule(product.id, { alias: event.target.value })}/></label><label><span>Format</span><select value={rule.displayMode} onChange={event => updateRule(product.id, { displayMode: event.target.value as DisplayMode })}><option value="name_details">Name: Details</option><option value="name_space_details">Name Details</option><option value="details_only">Details Only</option><option value="name_only">Name Only</option></select></label><label><span>Primary Measurement</span><select value={rule.primaryMeasurementId} onChange={event => updateRule(product.id, { primaryMeasurementId: event.target.value })}><option value="">None</option>{measurements.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}</select></label><div className="packingDetailRules"><label className="packingCheck"><input type="checkbox" aria-label={`${product.name} Quantity`} checked={quantityVisible} onChange={event => changeQuantity(product, event.target.checked)}/><b>Show Quantity</b></label>{quantityVisible && <div className="packingMeasurementRow labelQuantityFields"><label><input type="checkbox" checked={quantityItem?.showLabel ?? true} onChange={event=>changeQuantity(product,true,{showLabel:event.target.checked})}/>Print Field Name</label><label><input type="checkbox" checked={quantityItem?.bold ?? false} onChange={event=>changeQuantity(product,true,{bold:event.target.checked})}/>Bold Text</label>{(quantityItem?.showLabel ?? true) && <label><span>Printed Field Name</span><input aria-label={`${product.name} Quantity Printed Caption`} value={quantityItem?.printedLabel ?? "Qty"} onChange={event=>changeQuantity(product,true,{printedLabel:event.target.value})}/></label>}</div>}</div>{measurements.length > 0 && <div className="packingDetailRules"><b>Measurements</b>{measurements.map(measurement => <div className="packingMeasurementRow" key={measurement.id}><input aria-label={`${measurement.name} Printed Name`} value={rule.measurementAliases[measurement.id] || measurement.name} onChange={event => updateRule(product.id, { measurementAliases: { ...rule.measurementAliases, [measurement.id]: event.target.value } })}/><select aria-label={`${measurement.name} Display Rule`} value={rule.measurementModes[measurement.id] || "never"} onChange={event => updateRule(product.id, { measurementModes: { ...rule.measurementModes, [measurement.id]: event.target.value as ConditionalMode } })}><option value="never">Never</option><option value="when_present">When Present</option><option value="always">Always</option></select></div>)}</div>}{specs.length > 0 && <div className="packingDetailRules"><b>Attributes / Specifications</b>{specs.map(spec => <div className="packingMeasurementRow" key={spec.id}><input aria-label={`${spec.name} Printed Name`} value={rule.specificationAliases[spec.id] || spec.name} onChange={event => updateRule(product.id, { specificationAliases: { ...rule.specificationAliases, [spec.id]: event.target.value } })}/><select aria-label={`${spec.name} Display Rule`} value={rule.specificationModes[spec.id] || "never"} onChange={event => updateRule(product.id, { specificationModes: { ...rule.specificationModes, [spec.id]: event.target.value as ConditionalMode } })}><option value="never">Never</option><option value="when_present">When Present</option><option value="always">Always</option></select></div>)}</div>}</div>}</section>; })}</div>
       </div><footer><div aria-live="polite"><b>{predicted} Eligible Labels</b><small>{draftProducts.map(product => product.name).join(" + ") || "Choose at least one product"}</small></div><button onClick={closeDrawer}>Cancel</button><button className="primary" onClick={apply}>Apply</button></footer></div></div>}
-    <div className="physicalTools">
-      <label>
-        <input type="checkbox" checked={usePixraRoll} onChange={event => selectPixraRoll(event.target.checked)} aria-describedby="pixra-roll-help"/>
-        Pixra 107 × 25 mm Roll
-      </label>
-      <small id="pixra-roll-help">Select the matching 107 × 25 mm printer preset with both driver offsets at 0.00 mm.</small>
-    </div>
-    <style media="print">{physicalPageCss(printRoll)}</style>
-    {printReady && <section className="physicalPrintSheet" aria-hidden="true" style={{ boxSizing: "border-box", width: printRoll.widthMm + "mm", columnGap: printRoll.columnGapMm + "mm", paddingInline: printRoll.sideMarginMm + "mm" }}>{(testPrint ? selectedRecords.slice(0,2) : selectedRecords).map(record => <div className="physicalPrintedLabel" data-source-order-id={record.sourceOrderId} key={record.id} style={{ width: `${PACKING_OUTPUT.widthMm}mm`, height: `${PACKING_OUTPUT.heightMm}mm` }}><div className="physicalPrintedCanvas" style={{ width: PACKING_OUTPUT.widthMm * MM_PX, height: PACKING_OUTPUT.heightMm * MM_PX }}>{items.map(item => <div className="physicalPrintedItem" key={item.id} style={{ left: item.x * MM_PX, top: item.y * MM_PX, width: item.w * MM_PX, height: item.h * MM_PX }}>{renderItem(item, record)}</div>)}</div></div>)}</section>}
+    <style media="print">{physicalPageCss(PACKING_ROLL)}</style>
+    {printReady && <section className="physicalPrintSheet" aria-hidden="true" style={{ boxSizing: "border-box", width: PACKING_ROLL.widthMm + "mm", columnGap: PACKING_ROLL.columnGapMm + "mm", paddingInline: PACKING_ROLL.sideMarginMm + "mm" }}>{(testPrint ? selectedRecords.slice(0,2) : selectedRecords).map(record => <div className="physicalPrintedLabel" data-source-order-id={record.sourceOrderId} key={record.id} style={{ width: `${PACKING_OUTPUT.widthMm}mm`, height: `${PACKING_OUTPUT.heightMm}mm` }}><div className="physicalPrintedCanvas" style={{ width: PACKING_OUTPUT.widthMm * MM_PX, height: PACKING_OUTPUT.heightMm * MM_PX }}>{items.map(item => <div className="physicalPrintedItem" key={item.id} style={{ left: item.x * MM_PX, top: item.y * MM_PX, width: item.w * MM_PX, height: item.h * MM_PX }}>{renderItem(item, record)}</div>)}</div></div>)}</section>}
   </div>;
 }
 

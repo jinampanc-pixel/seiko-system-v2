@@ -62,7 +62,7 @@ const fs = require('node:fs');
  const pdf=fs.readFileSync('work/label-output-verified.pdf').toString('latin1');
  const media=pdf.match(/\/MediaBox\s*\[\s*0\s+0\s+([\d.]+)\s+([\d.]+)\s*\]/);
  assert.ok(media,'PDF has a physical page box');
- assert.ok(Math.abs(Number(media[1])*25.4/72-104)<.3,'104 mm two-across row');
+ assert.ok(Math.abs(Number(media[1])*25.4/72-107)<.3,'107 mm two-across roll');
  assert.ok(Math.abs(Number(media[2])*25.4/72-25)<.3,'25 mm label height');
  assert.equal((pdf.match(/\/Type\s*\/Page\b/g)||[]).length,32);
  // A real saved task restores its manual selections as well as product rules.

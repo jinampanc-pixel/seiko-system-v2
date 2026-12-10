@@ -1,7 +1,5 @@
 "use client";
 import {requestAppNavigation} from "../../app-navigation";
-import { separateLabelOrder } from "../../lib/separate-label-list";
-import type { SeikoOrder } from "../../lib/order-domain";
 import { CloseIcon, ChevronDownIcon } from "./../../ui-icons";
 
 
@@ -168,9 +166,7 @@ export function LabelCreateWorkspace({context,onClose,onDesigning}: {context?: L
   const [additionalOrderIds,setAdditionalOrderIds] = useState<string[]>([]);
   const orders = useCachedOrders(businessId).filter(order => !order.archived);
   const [started, setStarted] = useState(false);
-  const [separateList,setSeparateList]=useState(false),[separateLines,setSeparateLines]=useState(''),[referenceOrder,setReferenceOrder]=useState<SeikoOrder|null>(null);
   const [manage, setManage] = useState<"purpose" | "representation" | null>(null);
-  const [saveError, setSaveError] = useState("");
 
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
@@ -195,6 +191,7 @@ export function LabelCreateWorkspace({context,onClose,onDesigning}: {context?: L
   }, []);
 
 
+  const [saveError, setSaveError] = useState("");
   const selectedOrder = useMemo(() => orders.find(order => order.orderId === orderId) || null, [orderId, orders]);
   const selectedOrders = useMemo(() => selectedOrder ? [selectedOrder,...orders.filter(order => order.orderId !== orderId && additionalOrderIds.includes(order.orderId))] : [], [selectedOrder,orders,orderId,additionalOrderIds]);
   const purposes = config.purposes.filter(item => item.enabled);
@@ -222,7 +219,7 @@ export function LabelCreateWorkspace({context,onClose,onDesigning}: {context?: L
   if (started && selectedOrder) {
     const nativePackingPerson = selectedPurpose.behavior === "packing" && selectedRepresentation.sourceMode === "person";
     return <div className="labelCreateApp app" data-label-source={selectedRepresentation.sourceMode} style={themeVariables(theme) as CSSProperties}>
-      <div className="surface"><header className="labelCreateTopbar"><button type="button" className="globalHomeLogo" aria-label="Go to Home" onClick={()=>requestAppNavigation(()=>{if(onClose){onClose();window.dispatchEvent(new Event("seiko:home"));}else window.location.assign(`/?business=${encodeURIComponent(businessId)}`);})}><img className={`labelCreateBrand logo-${businessId}`} src={logo} alt="Business Logo"/></button></header>{nativePackingPerson ? <PackingPersonLabelDesigner initialRecordIds={context?.recordIds} businessId={businessId} order={referenceOrder||selectedOrder} sourceOrders={referenceOrder?[referenceOrder]:selectedOrders} referenceOnly={Boolean(referenceOrder)} canManageSizes={canManage} backLabel="← Back" onBack={() => requestAppNavigation(() => { onDesigning?.(false); setStarted(false); })}/> : <LabelDesigner initialRecordIds={context?.recordIds} businessId={businessId} order={selectedOrder} sourceOrders={selectedOrders} initialPurpose={selectedPurpose.behavior} initialSourceMode={selectedRepresentation.sourceMode} canManageSizes={canManage} backLabel="← Back" onBack={() => requestAppNavigation(() => { onDesigning?.(false); setStarted(false); })}/>}</div>
+      <div className="surface"><header className="labelCreateTopbar"><button type="button" className="globalHomeLogo" aria-label="Go to Home" onClick={()=>requestAppNavigation(()=>{if(onClose){onClose();window.dispatchEvent(new Event("seiko:home"));}else window.location.assign(`/?business=${encodeURIComponent(businessId)}`);})}><img className={`labelCreateBrand logo-${businessId}`} src={logo} alt="Business Logo"/></button></header>{nativePackingPerson ? <PackingPersonLabelDesigner initialRecordIds={context?.recordIds} businessId={businessId} order={selectedOrder} sourceOrders={selectedOrders} canManageSizes={canManage} backLabel="← Back" onBack={() => requestAppNavigation(() => { onDesigning?.(false); setStarted(false); })}/> : <LabelDesigner initialRecordIds={context?.recordIds} businessId={businessId} order={selectedOrder} sourceOrders={selectedOrders} initialPurpose={selectedPurpose.behavior} initialSourceMode={selectedRepresentation.sourceMode} canManageSizes={canManage} backLabel="← Back" onBack={() => requestAppNavigation(() => { onDesigning?.(false); setStarted(false); })}/>}</div>
     </div>;
   }
 
@@ -236,9 +233,8 @@ export function LabelCreateWorkspace({context,onClose,onDesigning}: {context?: L
         <div className="labelCreateField labelManagedField"><div className="labelCreateFieldTitle"><span>3 · Label Represents</span></div><ManagedDropdown value={selectedRepresentation.id} options={representations} disabled={!selectedOrder || !representations.length} canManage={canManage} manageLabel="Manage representations…" onChange={setRepresentationId} onManage={() => setManage("representation")}/>{manage === "representation" && canManage && <ConfigurationEditor kind="representation" config={config} purposeId={selectedPurpose.id} onChange={changeConfig} onClose={() => setManage(null)}/>}</div>
       </section>
       {selectedOrder && !contextOrderId && <details className="panel labelSourceOrders"><summary>Include Other Orders · {selectedOrders.length} Selected</summary><div>{orders.filter(order => order.orderId !== orderId).map(order => <label key={order.orderId}><input type="checkbox" checked={additionalOrderIds.includes(order.orderId)} onChange={event => setAdditionalOrderIds(current => event.target.checked ? [...current,order.orderId] : current.filter(id => id !== order.orderId))}/>{order.details.orderNo} · {order.details.clientName}</label>)}</div></details>}
-      {selectedOrder&&selectedPurpose.behavior==='packing'&&selectedRepresentation.sourceMode==='person'&&<section className="panel"><label><input type="checkbox" checked={separateList} onChange={event=>setSeparateList(event.target.checked)}/>Use a Separate Person / Garment List</label>{separateList&&<><p>Products: {selectedOrder.products.map(product=>product.name).join(', ')}</p><label>Person and Garment Lines<textarea rows={12} value={separateLines} onChange={event=>setSeparateLines(event.target.value)} placeholder="Name | Class / group | Product | Size (or Pending) | Qty | Waist (optional)"/></label></>}</section>}
-      {saveError && <p className="labelConfigurationError">{saveError}</p>}
-      <div className="labelCreateRouteActions"><button className="primary" disabled={!selectedOrder || !representations.length} onClick={() => { if(selectedOrder) { try{setReferenceOrder(separateList&&selectedPurpose.behavior==='packing'&&selectedRepresentation.sourceMode==='person'?separateLabelOrder(selectedOrder,separateLines):null);setSaveError('');onDesigning?.(true);setStarted(true);}catch(error){setSaveError((error as Error).message);} } }}>Continue to Designer</button></div>
+      {saveError && <p role="alert" className="labelConfigurationError">{saveError}</p>}
+      <div className="labelCreateRouteActions"><button className="primary" disabled={!selectedOrder || !representations.length} onClick={() => { onDesigning?.(true); setStarted(true); }}>Continue to Designer</button></div>
     </main>
   </div></div>;
 }
