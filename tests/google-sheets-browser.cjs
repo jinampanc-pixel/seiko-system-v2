@@ -12,6 +12,7 @@ module.exports=async({page,seed,navigate,order,sqlite})=>{
  await page.route('**/api/erp/order-sheets',async route=>{
  const body=route.request().postDataJSON();if(body.orderId!==fixture.orderId)return route.fallback();
  if(body.operation==='status'&&waitStatus){waitStatus=false;await statusGate;}if(body.operation==='status'&&failFirstStatus){failFirstStatus=false;return route.fulfill({status:503,json:{ok:false,message:'Initial workspace status unavailable'}});}if(body.operation==='create'&&waitCreate){waitCreate=false;await createGate;}
+ if(fail==='revoked'&&body.operation==='check')return route.fulfill({status:409,json:{ok:false,code:'SHEET_REAUTH_REQUIRED',message:'Google Sheets access ended. The owner must reconnect the Google account.'}});
  if(fail&&body.operation==='check')return route.fulfill({status:503,json:{ok:false,message:'Sheet connection unavailable — saved records retained.'}});
  if(body.operation==='create'){linked=true;fixture.googleSheet=source;sqlite.prepare('UPDATE erp_orders SET document_json=?,version=version+1 WHERE id=?').run(JSON.stringify(fixture),fixture.orderId);}
  if(body.operation==='save-person'){if(heldSave){const gate=heldSave;heldSave=null;await gate;}saveAttempts++;if(busySaves-->0)return route.fulfill({status:409,json:{ok:false,code:'SHEET_BUSY',message:'Another sync is using this order.'}});}
@@ -36,6 +37,11 @@ module.exports=async({page,seed,navigate,order,sqlite})=>{
  console.log('Sheets browser: synced addition');const before=page.url(),tabs=page.context().pages().length;await page.getByRole('button',{name:uiLabel('Search app', true),exact:true}).click();const lookup=page.locator('.personLookupDialog');await lookup.getByRole('textbox').fill('supplementary');await lookup.getByRole('button',{name:uiLabel('Search', true),exact:true}).click();await lookup.getByRole('button').filter({hasText:'Sheet supplementary student'}).click();await lookup.getByRole('heading',{name:uiLabel('Sheet supplementary student', true),exact:true}).waitFor();assert.match(await lookup.innerText(),/Vest · 3 Active Pieces/i);assert.equal(page.url(),before);assert.equal(page.context().pages().length,tabs,'person lookup stays inside app');
  if(process.env.BILLING_ASSET_SCREENSHOTS)await page.screenshot({path:process.env.BILLING_ASSET_SCREENSHOTS+'/person-lookup.png'});
  await lookup.getByRole('button',{name:uiLabel('Close', true),exact:true}).click();fail=true;await page.evaluate(()=>window.dispatchEvent(new Event('focus')));await page.getByRole('alert').filter({hasText:'Sheet connection unavailable'}).waitFor();assert.equal(JSON.parse(sqlite.prepare('SELECT document_json FROM erp_orders WHERE id=?').get(fixture.orderId).document_json).records.length,3);
+ await page.getByRole('link',{name:'Google Sheet',exact:true}).waitFor();
+ fail='revoked';await page.evaluate(()=>window.dispatchEvent(new Event('focus')));
+ await page.getByRole('button',{name:'Reconnect Google Sheet',exact:true}).waitFor();
+ fail=false;await page.evaluate(()=>window.dispatchEvent(new Event('focus')));
+ await page.getByRole('link',{name:'Google Sheet',exact:true}).waitFor();
  // A slow prior save must not remove Save & Next from keyboard order or overlap writes.
  const nextButton=entry.getByRole('button',{name:uiLabel('Save & next',true),exact:true});
  const fillPerson=async(name,length)=>{await entry.getByRole('textbox',{name:uiLabel('Name',true),exact:true}).fill(name);await entry.getByRole('combobox',{name:uiLabel(/^Cohort/,false)}).selectOption('A');await entry.getByRole('textbox',{name:uiLabel('Length',true),exact:true}).fill(length);};
