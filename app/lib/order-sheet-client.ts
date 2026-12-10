@@ -19,7 +19,7 @@ export async function requestOrderSheet(body:Record<string,unknown>){
   try{response=await fetch("/api/erp/order-sheets",{method:"POST",cache:"no-store",headers:{"Content-Type":"application/json"},body:JSON.stringify(body),signal:AbortSignal.timeout(90000)});result=await response.json();}
   catch{throw Error("The sheet did not confirm this request in time. Your entry is retained. Retry save to check and finish the same entry safely.");}
   if(result.code==="SHEET_BUSY"&&attempt<5){await new Promise(resolve=>setTimeout(resolve,Math.min(1000*2**attempt,5000)));continue;}
-  if(!response.ok||!result.ok)throw Error(result.message||"Google Sheets is unavailable. Your entry is retained.");
+  if(!response.ok||!result.ok)throw Object.assign(new Error(result.message||"Google Sheets is unavailable. Your entry is retained."),{code:result.code});
   return result;
  }
  throw Error("The sheet is still busy. Your entry is retained; retry save shortly.");
