@@ -1,13 +1,15 @@
 "use client";
-import {useMemo,useState,type ReactNode} from 'react';
+import {useMemo,useRef,useState,type ReactNode} from 'react';
 import {useAccess} from './access-control';
 import {detailFilterFields,matchingOrderDetails,type DetailFilter} from './lib/order-detail-filters';
 import type {SeikoOrder} from './lib/order-domain';
+import {CloseIcon,FilterIcon} from './ui-icons';
 import './order-detail-filters.css';
 const label=(text:string)=>text.replace(/^(Person|Measurement|Specification|Pricing) · /,'');
 const PAGE_SIZE=8;
-export function OrderDetailFilters({orders,scope=orders,value,onChange,orderControls}:{orders:SeikoOrder[];scope?:SeikoOrder[];orderControls?:ReactNode;value:DetailFilter[];onChange:(value:DetailFilter[])=>void}){
+export function OrderDetailFilters({orders,scope=orders,value,onChange,orderControls,dialogControls,extraActive=false}:{orders:SeikoOrder[];scope?:SeikoOrder[];orderControls?:ReactNode;dialogControls?:ReactNode;extraActive?:boolean;value:DetailFilter[];onChange:(value:DetailFilter[])=>void}){
  const {can}=useAccess(),[open,setOpen]=useState(false),[group,setGroup]=useState('garment'),[chosen,setChosen]=useState<Record<string,string>>({}),[search,setSearch]=useState(''),[page,setPage]=useState(0);
+ const modal=useRef<HTMLDialogElement>(null);
  const products=useMemo(()=>value.filter(f=>f.field==='product').map(f=>f.value),[value]);
  const scopedDefinitions=useMemo(()=>orders.map(o=>({...o,products:products.length?o.products.filter(p=>products.includes(p.name)):o.products,measurements:o.measurements.filter(m=>!products.length||m.appliesTo.some(id=>o.products.some(p=>p.id===id&&products.includes(p.name))))})),[orders,products]);
  const fields=useMemo(()=>open?detailFilterFields(scopedDefinitions,can('financials.view')):[],[scopedDefinitions,can,open]);
@@ -21,12 +23,15 @@ export function OrderDetailFilters({orders,scope=orders,value,onChange,orderCont
  const reset=()=>{setSearch('');setPage(0);};
  const toggle=(field:string,next:string,checked:boolean)=>{let remaining=value.filter(f=>!(f.field===field&&f.value===next));if(field==='product')remaining=remaining.filter(f=>!/^(spec|measurement):/.test(f.field));onChange([...remaining,...(checked?[{id:field+':'+next,field,operator:'is' as const,value:next}]:[])]);};
  const createHandoff=()=>{const selected:Record<string,Record<string,string[]>>={};scope.forEach((order,i)=>{for(const row of results[i].rows){const products=selected[order.orderId]??={};const people=products[row.productId]??=[];if(!people.includes(row.recordId))people.push(row.recordId);}});window.dispatchEvent(new CustomEvent('seiko:production-filtered',{detail:selected}));};
- return <details className="orderDetailFilters" data-native-order-filters onToggle={e=>setOpen(e.currentTarget.open)}><summary>Filters{value.length?' · '+value.length:''}</summary>{open&&<div className="orderDetailFilterBody">
+ const body=open&&<div className="orderDetailFilterBody">
+  {dialogControls}
   <div className="orderFilterGroups" role="group" aria-label="Filter Categories">{[{id:'garment',name:'Garments'},{id:'person',name:'Person'},...(orderControls?[{id:'order',name:'Order'}]:[]),...(can('financials.view')&&fields.some(f=>f.key.startsWith('price:'))?[{id:'price',name:'Pricing'}]:[])].map(item=><button type="button" key={item.id} className={group===item.id?"primary":"secondary"} aria-pressed={group===item.id} onClick={()=>{setGroup(item.id);reset();}}>{item.name}</button>)}</div>
   {group==='order'?<div className="orderFacetGrid">{orderControls}</div>:field?<><div className="orderFilterPicker"><label>Detail<select aria-label="Filter Detail" value={field.key} onChange={e=>{setChosen({...chosen,[group]:e.target.value});reset();}}>{groupFields.map(f=><option value={f.key} key={f.key}>{label(f.label)}{f.key.startsWith('measurement:')?' (Measurement)':f.key.startsWith('spec:')?' (Specification)':''}</option>)}</select></label><label>Find Values<input type="search" aria-label="Find Filter Values" placeholder={'Find '+label(field.label)} value={search} onChange={e=>{setSearch(e.target.value);setPage(0);}}/></label></div>
   <div className="orderFilterValues" role="group" aria-label={label(field.label)+' Values'}>{matches.slice(currentPage*PAGE_SIZE,(currentPage+1)*PAGE_SIZE).map(v=><label key={v}><input type="checkbox" aria-label={'Filter '+label(field.label)+' '+v} checked={value.some(f=>f.field===field.key&&f.value===v)} onChange={e=>toggle(field.key,v,e.target.checked)}/><span>{v}</span></label>)}{!matches.length&&<span>No Matching Values</span>}</div>
   {pageCount>1&&<nav className="orderFilterValuePages" aria-label="Filter Value Pages"><button type="button" className="secondary" disabled={currentPage===0} onClick={()=>setPage(currentPage-1)}>Previous</button><span>{currentPage+1} / {pageCount}</span><button type="button" className="secondary" disabled={currentPage===pageCount-1} onClick={()=>setPage(currentPage+1)}>Next</button></nav>}</>:<p>No Available Details</p>}
   {value.length>0&&<div className="orderFilterApplied" aria-label="Applied Filters">{value.map(f=><button type="button" className="secondary" key={f.id} aria-label={'Remove Filter '+(f.field==='product'?'Garment':label(fields.find(x=>x.key===f.field)?.label||f.field))+': '+f.value} onClick={()=>onChange(value.filter(item=>item.id!==f.id))}>{f.field==='product'?'Garment':label(fields.find(x=>x.key===f.field)?.label||f.field)}: {f.value} <span aria-hidden="true">×</span></button>)}<button type="button" className="secondary" onClick={()=>onChange([])}>Clear Filters</button></div>}
   <div className="orderFacetTotals"><div className="orderFilterResultBar"><strong>{scope.length} Orders · {results.reduce((n,r)=>n+r.recordIds.size,0)} People · {results.reduce((n,r)=>n+r.quantity,0)} Assigned Pieces</strong>{can('production.manage')&&<button type="button" className="primary" disabled={!totals.size||scope.length>25} onClick={createHandoff}>Create Handoff</button>}</div><details className="orderFilterGarmentTotals"><summary>Garment Totals</summary><table><thead><tr><th>Garment</th><th>Qty</th></tr></thead><tbody>{[...totals].map(([name,quantity])=><tr key={name}><td>{name}</td><td>{quantity}</td></tr>)}</tbody></table>{!totals.size&&<span>No Matching Garments</span>}</details></div>
- </div>}</details>;
+ </div>;
+ if(dialogControls)return <><button type="button" className="uiIconButton orderPeopleBrowseIcon" aria-label="Filter People" title="Filter People" aria-haspopup="dialog" data-active={(value.length>0||extraActive)||undefined} onClick={()=>{modal.current?.showModal();setOpen(true);}}><FilterIcon/></button><dialog ref={modal} className="orderPeopleFilterDialog" aria-label="Filter People" onClose={()=>setOpen(false)}><header><h3>Filter People</h3><button type="button" className="uiIconButton" aria-label="Close Filters" onClick={()=>modal.current?.close()}><CloseIcon/></button></header>{body}</dialog></>;
+ return <details className="orderDetailFilters" data-native-order-filters onToggle={e=>setOpen(e.currentTarget.open)}><summary>Filters{value.length?' · '+value.length:''}</summary>{body}</details>;
 }
