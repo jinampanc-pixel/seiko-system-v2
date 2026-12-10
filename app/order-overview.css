@@ -111,6 +111,7 @@
 .personRecordPopover{z-index:18000;width:360px;max-width:calc(100vw - 16px);max-height:calc(100dvh - 16px);overflow:auto;pointer-events:none;box-sizing:border-box;padding:12px 14px;border:1px solid var(--gold,#c29d65);border-radius:9px;background:var(--paper,#fbf5ed);color:var(--navy,#173c5e);box-shadow:0 8px 24px #173c5e24;font-size:14px;line-height:1.5}.personRecordPopover>b{font-size:16px}.personRecordPopover section{padding-top:8px;margin-top:8px;border-top:1px solid var(--line,#c29d65)}
 
 .app .orderDetailPage .orderPeopleHeadActions{flex-wrap:wrap}
+.orderPeopleSearchActions{display:flex;align-items:center;gap:6px;flex:none}
 .app .orderDetailPage .orderPeopleBrowseIcon{display:inline-grid;place-items:center;width:36px;height:36px;min-height:36px;padding:0;flex:none;color:var(--ink,#193f60);border:1px solid var(--line,#c29d65);border-radius:8px;background:var(--paper,#fbf5ed)}
 .app .orderDetailPage .orderPeopleBrowseIcon[data-active]{background:var(--ink,#193f60);color:var(--paper,#fbf5ed)}
 .app .orderDetailPage .orderPeopleSearch{display:block;margin:8px 0}
