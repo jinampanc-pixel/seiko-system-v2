@@ -170,3 +170,9 @@
   .billingInvoiceSettings > .billingFields,
   .billingInvoiceSignatory .documentSignatoryEditor > .billingFields { grid-template-columns:minmax(0,1fr); }
 }
+.billingEditorSection { border:1px solid #d8d2c8; border-radius:8px; padding:4px 12px; }
+.billingEditorSectionFields { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:12px; padding:10px 0; min-width:0; }
+.billingEditorSectionFields > .billingItems { grid-column:1/-1; display:grid; gap:12px; border:0; padding:0; min-width:0; margin:0; }
+@media(max-width:650px){.billingEditorSectionFields {grid-template-columns:minmax(0,1fr);}}
+.billingEditorSection .billingItems > legend { display:none; }
+.billingItems .billingLine > .billingFull { grid-column:1/-1; }

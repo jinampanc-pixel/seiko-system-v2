@@ -139,7 +139,7 @@ assert.deepEqual(document.signatory.layout,stored.signatories[0].layout);
  await amendment.getByLabel(uiLabel('Include bank details', true),{exact:true}).check();
  await amendment.getByLabel(uiLabel('Include UPI', true),{exact:true}).check();
  await amendment.getByLabel(uiLabel('Include payment QR scanner', true),{exact:true}).check();
- await amendment.getByRole('checkbox',{name:uiLabel('Include Notes',true),exact:true}).check();
+ await amendment.getByText('Notes',{exact:true}).click();await amendment.getByRole('checkbox',{name:uiLabel('Include Notes',true),exact:true}).check();
  await amendment.getByLabel(uiLabel('Notes', true),{exact:true}).fill(notes);
  const amendedLive=amendment.frameLocator('iframe[title="Live Document Preview"]');
  await amendedLive.getByText('Amended school',{exact:true}).first().waitFor({state:'attached'});
