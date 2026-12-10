@@ -161,7 +161,7 @@ export function paymentsForInvoice(payments: SeikoPaymentRecord[], invoiceId: st
 }
 
 export function isIssuedInvoice(document: SeikoCommercialDocument) {
-  return document.kind === "invoice" && ["issued", "part_paid", "paid"].includes(document.status) && !document.deletedAt;
+  return document.kind === "invoice" && (document.status === undefined || ["issued", "part_paid", "paid"].includes(document.status)) && !document.deletedAt;
 }
 
 export function invoiceOutstanding(invoice: SeikoCommercialDocument, payments: SeikoPaymentRecord[]) {
