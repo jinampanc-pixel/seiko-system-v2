@@ -11,7 +11,8 @@ export async function readyDocument(frame:HTMLIFrameElement,copies?:BillingCopie
 }
 export async function createDocumentPdf(html:string,copies?:BillingCopies):Promise<Blob>{
  const landscape=/@page\s*\{[^}]*size\s*:\s*A4\s+landscape/i.test(html);
- const pageWidth=landscape?297:210,pageHeightMm=landscape?210:297;
+ const a5=/data-billing-paper="a5"/.test(html);
+ const pageWidth=landscape?297:210,pageHeightMm=a5?148:landscape?210:297;
  const frame=document.createElement("iframe");frame.title="Preparing PDF";frame.setAttribute("aria-hidden","true");frame.style.cssText=`position:fixed;left:-10000px;top:0;width:${landscape?1123:794}px;height:${landscape?794:1123}px;border:0;pointer-events:none`;
  const loaded=new Promise<void>((resolve,reject)=>{frame.onload=()=>resolve();frame.onerror=()=>reject(Error("PDF preparation failed."));});frame.srcdoc=html;document.body.append(frame);
  try{
@@ -19,8 +20,8 @@ export async function createDocumentPdf(html:string,copies?:BillingCopies):Promi
  // Screen preview borders must not spill a thin footer onto another PDF page.
  const exportStyle=frame.contentDocument!.createElement("style");exportStyle.textContent=".copy{border:0!important}";frame.contentDocument!.head.append(exportStyle);
  const doc=await readyDocument(frame,copies);const [{default:html2canvas},{jsPDF}]=await Promise.all([import("html2canvas"),import("jspdf")]);
- const pdf=new jsPDF({unit:"mm",format:"a4",orientation:landscape?"landscape":"portrait",compress:true});let count=0;
- const elements=doc.body.classList.contains("both")?[doc.body]:Array.from(doc.querySelectorAll<HTMLElement>(".copy"));if(!elements.length)elements.push(doc.body);
+ const pdf=new jsPDF({unit:"mm",format:a5?"a5":"a4",orientation:a5||landscape?"landscape":"portrait",compress:true});let count=0;
+ const elements=!a5&&doc.body.classList.contains("both")?[doc.body]:Array.from(doc.querySelectorAll<HTMLElement>(".copy"));if(!elements.length)elements.push(doc.body);
  for(const element of elements){const rect=element.getBoundingClientRect(),height=Math.ceil(Math.max(element.scrollHeight,rect.height)),width=Math.round(rect.width),pageHeight=width*pageHeightMm/pageWidth;let offset=0;
  while(offset<height-1){let end=Math.min(height,offset+pageHeight);
  // Avoid cutting a row or the closing columns across generated PDF pages.

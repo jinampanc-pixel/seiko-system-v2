@@ -252,9 +252,9 @@ test('ledger integrity rejects orphan receipts, excess refunds and mismatched in
  free.lines[0].zeroPriceReason='Approved demonstration sample';assert.equal(model.validateBillingDocument(free),'');
 });
 
-test("document notes print only when enabled and nonblank, with no automatic explanatory footer", () => {
+test("invoice notes print when nonblank while receipts retain their own visibility", () => {
   const bill={...invoice(),notes:"Keep <this> instruction",showNotes:false};
-  assert.doesNotMatch(printing.billingPrintHtml(bill,[],"customer"),/<b>Notes<\/b>|Keep &lt;this&gt;/);
+  assert.match(printing.billingPrintHtml(bill,[],"customer"),/Keep &lt;this&gt;/);
   const enabled=printing.billingPrintHtml({...bill,showNotes:true},[],"customer");
   assert.match(enabled,/<b>Notes<\/b><p>Keep &lt;this&gt; instruction<\/p>/);
   assert.doesNotMatch(printing.billingPrintHtml({...bill,showNotes:true,notes:"  "},[],"customer"),/<b>Notes<\/b>/);
@@ -333,6 +333,8 @@ test("A4 output has named copies, updated balance, escaped content and receipt r
   assert.equal((html.match(/<article class="copy /g) || []).length, 2);
   assert.match(html, /size:A4 portrait/); assert.match(html, /Original for Recipient/); assert.match(html, /Duplicate for Supplier/);
   assert.ok(html.includes('<div class="invoiceItemDetail">Two sets &lt;each&gt;</div>'));
+  const a5=printing.billingPrintHtml(bill,payments,"customer",undefined,undefined,"a5");
+  assert.match(a5,/@page\{size:A5 landscape/);assert.match(a5,/data-billing-paper="a5"/);assert.equal((a5.match(/<article/g)||[]).length,1);
   assert.match(html, /₹150.00/); assert.doesNotMatch(html, /<script>/);
   assert.equal((printing.billingPrintHtml(bill, payments, "customer").match(/<article/g) || []).length, 1);
   assert.match(printing.billingPrintHtml(bill, payments, "separate"), /body class="separate"/);

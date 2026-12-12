@@ -176,3 +176,11 @@
 @media(max-width:650px){.billingEditorSectionFields {grid-template-columns:minmax(0,1fr);}}
 .billingEditorSection .billingItems > legend { display:none; }
 .billingItems .billingLine > .billingFull { grid-column:1/-1; }
+.billingEditorSectionFields > label { display:grid; gap:5px; min-width:0; font-size:11px; }
+.billingEditorSectionFields > label input,
+.billingEditorSectionFields > label select { width:100%; min-width:0; }
+.billingOutputControls { display:flex; flex-wrap:wrap; align-items:end; gap:10px; }
+.billingOutputControls label { display:grid; gap:5px; min-width:0; }
+.billingOutputControls select { max-width:100%; }
+.billingOutputControls small { flex-basis:100%; }
+@media(min-width:701px){.billingItems .billingLine > .billingRemoveItem{grid-column:-2/-1;grid-row:1;}}
